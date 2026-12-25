@@ -917,7 +917,7 @@
   #notebook .alert{display:block;color:#ffb27d;}
   #notebook .locations{height:360px;margin:15px;background:radial-gradient(var(--line) 1px,var(--void) 1px) 0 0/18px 18px;position:relative;cursor:crosshair;}
   #notebook .locations button{position:absolute;transform:translate(-50%,-50%);color:var(--brass);max-width:40%;}
-  #recordEditor{width:min(540px,94vw);height:auto;max-height:88dvh;overflow:auto;padding:0 20px;}
+  #recordEditor{width:min(540px,94vw);height:fit-content;max-height:88dvh;overflow:auto;padding:0 20px;scroll-padding-bottom:72px;}
   #recordEditor label{display:block;margin:12px 0;color:var(--ink-dim);}
   :is(#notebook,#recordEditor) :is(input,textarea,select),#threads select{
     border:1px solid var(--line);background:var(--void);color:var(--ink);border-radius:7px;
@@ -925,6 +925,23 @@
   }
   #recordEditor :is(input,textarea,select),#notebook textarea{width:100%;display:block;font-size:16px;}
   #recordEditor footer{position:sticky;bottom:0;padding:14px 0;background:var(--panel);justify-content:flex-end;}
+  #recordEditor .profile-row{
+    margin:12px 0;padding:12px;border-radius:10px;background:var(--panel-2);
+    border:1px solid var(--line);scroll-margin:12px 0;
+  }
+  #recordEditor .profile-head,#recordEditor .profile-actions{
+    display:flex;gap:6px;align-items:center;flex-wrap:wrap;
+  }
+  #recordEditor .profile-head input{flex:1;min-width:110px;}
+  #recordEditor .profile-head button{padding:6px 9px;}
+  #recordEditor .profile-head button:disabled{opacity:.35;cursor:default;}
+  #recordEditor .profile-row textarea{margin-top:8px;resize:vertical;line-height:1.6;}
+  #recordEditor .profile-row label{display:flex;gap:6px;align-items:center;margin:6px 0 0;font-size:14px;}
+  #recordEditor .profile-row input[type=checkbox]{width:17px;height:17px;accent-color:var(--brass);}
+  #recordEditor .profile-actions button{color:var(--star);}
+  #recordEditor .profile-choices{padding:10px 0;}
+  #recordEditor .profile-choices button{margin:3px;white-space:normal;max-width:100%;overflow-wrap:anywhere;}
+  #recordEditor .profile-choices small{display:block;margin:6px 3px;color:var(--ink-dim);}
   @media(max-width:750px){
     #notebook[open]{grid-template:60px auto minmax(0,1fr)/minmax(0,1fr);}
     #notebook nav{display:flex;padding:4px;}
@@ -4144,8 +4161,9 @@
   const desk = notebook.querySelector('main');
   const nav = notebook.querySelector('nav');
   const certainty = ['検討中','仮決定','確定','没案'];
+  const profilePresets = ['最終目的','現在の目的','動機','秘密','恐れ','優先順位','計画','誤算','保険'];
   const fields = {
-    人物:{名前:'短',最終目的:'文',現在の目的:'文',動機:'文',秘密:'文',恐れ:'文',優先順位:'文',計画:'文',誤算:'文',保険:'文'},
+    人物:{名前:'短'},
     時点:{日時:'短',補足:'文'},
     事件:{事件名:'短',発生:'時点',シーン:'シーン',真相:'文',場所:'短'},
     行動:{人物:'人物',時点:'時点',行動:'文',場所:'短',事件:'事件',シーン:'シーン',現在の目的:'文',外見上の人物:'人物',偽名:'短',感情:'短',気分:['','-3','-2','-1','0','1','2','3']},
@@ -4198,8 +4216,128 @@
     return s;
   }
   function describe(r){
+    if(r.type==='人物'){
+      const parts = profileOf(r).filter(f=>f.value).map(f=>f.label+'　'+f.value);
+      return ['名前　'+r.名前,...parts].join('\n');
+    }
     return Object.entries(fields[r.type]).filter(([k])=>r[k]).map(([k,t])=>
       k+'　'+(fields[t]||t==='対象'||t==='シーン'?name(t,r[k]):r[k])).join('\n');
+  }
+  function defaultFocus(label){
+    return label==='現在の目的' || label==='最終目的';
+  }
+  function profileOf(person){
+    if(Array.isArray(person.profile)){
+      return person.profile.filter(f=>typeof f?.label==='string' && typeof f.value==='string');
+    }
+    // Older projects stored all nine keys, including unused ones.
+    return profilePresets.filter(k=>person[k]?.trim?.()).map(label=>({
+      label, value:person[label], focus:defaultFocus(label)
+    }));
+  }
+  function profileEditor(form,person){
+    const list=el('div',form);
+    const actions=el('div',form,null,'profile-actions');
+    const choices=el('div',form,null,'profile-choices');
+    const toggle=action(actions,'＋ 項目を追加',()=>showChoices(choices.hidden));
+    action(actions,'＋ 自由項目',()=>appendField());
+    const reusable=new Set();
+    for(const other of rows('人物')){
+      if(other===person) continue;
+      for(const {label} of profileOf(other)){
+        if(!profilePresets.includes(label)) reusable.add(label);
+      }
+    }
+    function showChoices(open){
+      choices.hidden=!open;
+      toggle.setAttribute('aria-expanded',String(open));
+      if(!open) return;
+      choices.replaceChildren();
+      const used=new Set(Array.from(list.querySelectorAll('.field-name'),x=>x.value.trim()));
+      function group(title,labels){
+        const available=labels.filter(label=>!used.has(label));
+        if(!available.length) return;
+        el('small',choices,title);
+        for(const label of available) action(choices,label,()=>appendField(label));
+      }
+      group('よく使う項目',profilePresets);
+      group('この作品で使った項目',[...reusable]);
+      if(!choices.childElementCount) el('small',choices,'ほかの項目は「＋ 自由項目」で追加できます。');
+      choices.scrollIntoView({block:'nearest'});
+    }
+    function refresh(){
+      showChoices(false);
+      for(const row of list.children){
+        row.querySelector('.up').disabled=!row.previousElementSibling;
+        row.querySelector('.down').disabled=!row.nextElementSibling;
+        row.querySelector('.field-name').setCustomValidity('');
+      }
+    }
+    function appendField(label='',value='',focus=defaultFocus(label),initial=false){
+      const row=el('div',list,null,'profile-row');
+      const head=el('div',row,null,'profile-head');
+      const title=el('input',head,null,'field-name');
+      title.placeholder='項目名（例：口癖）';
+      title.setAttribute('aria-label','項目名');
+      title.required=true;
+      title.value=label;
+      for(const up of [true,false]){
+        const move=action(head,up?'↑':'↓',()=>{
+          if(up) row.previousElementSibling.before(row);
+          else row.nextElementSibling.after(row);
+          refresh();
+          row.scrollIntoView({block:'nearest'});
+        },up?'up':'down');
+        move.title=up?'上へ移動':'下へ移動';
+        move.setAttribute('aria-label',move.title);
+      }
+      const remove=action(head,'×',()=>{
+        if(content.value.trim() && !confirm('「'+(title.value.trim()||'この項目')+'」と内容を外しますか？')) return;
+        row.remove();
+        refresh();
+      });
+      remove.title='項目を外す';
+      remove.setAttribute('aria-label',remove.title);
+      const content=el('textarea',row);
+      content.placeholder='内容を記入';
+      content.value=value;
+      const pin=el('label',row);
+      const check=el('input',pin);
+      check.type='checkbox';
+      check.checked=focus;
+      pin.append('集中に表示');
+      function updateLabel(){
+        const text=title.value.trim();
+        content.setAttribute('aria-label',text||'項目の内容');
+        content.name=profilePresets.includes(text)?text:'';
+      }
+      title.oninput=()=>{updateLabel();refresh();};
+      updateLabel();
+      if(!initial){
+        refresh();
+        (label?content:title).focus();
+        row.scrollIntoView({block:'nearest'});
+      }
+    }
+    for(const f of profileOf(person)) appendField(f.label,f.value,f.focus,true);
+    refresh();
+    // Keep edits local to the dialog until Save, including removals and ordering.
+    return ()=>{
+      const result=[];
+      const used=new Set(['名前','確定度']);
+      for(const row of list.children){
+        const title=row.querySelector('.field-name');
+        const label=title.value.trim();
+        if(!label || used.has(label)){
+          title.setCustomValidity(label?'この項目名はすでに使われています。':'項目名を入力してください。');
+          title.reportValidity();
+          return null;
+        }
+        used.add(label);
+        result.push({label,value:row.querySelector('textarea').value.trim(),focus:row.querySelector('input[type=checkbox]').checked});
+      }
+      return result;
+    };
   }
   function commit(fn){
     pushHistory();
@@ -4215,6 +4353,7 @@
     el('h2',form,type+(old?'を編集':'を追加'));
     const values=old||defaults;
     const controls={};
+    let readProfile;
     for(const [key,t] of Object.entries({...fields[type],確定度:certainty})){
       const label=el('label',form,key+(t==='数'?'（0〜100%）':''));
       let input;
@@ -4227,6 +4366,7 @@
       if(input.required) label.firstChild.appendData(' *');
       input.name=key;
       controls[key]=input;
+      if(type==='人物' && key==='名前') readProfile=profileEditor(form,values);
     }
     if(type==='分岐'){
       action(form,'選択シーンの本文を複製',()=>{
@@ -4252,6 +4392,10 @@
         r[k]=input.value.trim();
         if(input.required&&!r[k]) return input.focus();
       }
+      if(readProfile){
+        r.profile=readProfile();
+        if(!r.profile) return;
+      }
       if(['人物','事件','時点'].includes(type)){
         const key=Object.keys(fields[type])[0];
         if(!archived(r)&&rows(type).some(x=>x!==old&&x[key]===r[key])) return alert('同じ名前の記録があります。');
@@ -4260,7 +4404,10 @@
         return alert('同じ時点の認識があります。既存の記録を編集してください。');
       recordEditor.close();
       commit(()=>{
-        if(old) Object.assign(old,r); else state.records.push(r);
+        if(old){
+          if(type==='人物') for(const key of profilePresets) delete old[key];
+          Object.assign(old,r);
+        }else state.records.push(r);
         if(type==='人物') who=r.id;
         if(type==='時点') when=r.id;
         if(type==='事件') incident=r.id;
@@ -4334,7 +4481,14 @@
         const recent=past(personal);
         heading(person.名前+'　／　'+name('時点',when));
         const panel=el('article',desk);
-        el('p',panel,'現在の目的　'+(recent.filter(r=>r.現在の目的).at(-1)?.現在の目的||person.現在の目的||'未設定')+'\n最終目的　'+(person.最終目的||'未設定'));
+        const profile=profileOf(person);
+        const goal=recent.filter(r=>r.現在の目的).at(-1)?.現在の目的;
+        const visible=profile.filter(f=>f.focus).map(f=>({
+          label:f.label, value:f.label==='現在の目的' && goal ? goal : f.value
+        }));
+        if(goal && !profile.some(f=>f.label==='現在の目的')) visible.unshift({label:'現在の目的',value:goal});
+        const summary=visible.filter(f=>f.value).map(f=>f.label+'　'+f.value);
+        if(summary.length) el('p',panel,summary.join('\n'));
         action(panel,'人物を編集',()=>edit('人物',person));
         const prior=recent.filter(r=>r.時点!==when&&matches(r)).at(-1);
         heading('直前と今の行動');
