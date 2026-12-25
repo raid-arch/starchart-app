@@ -774,9 +774,48 @@
     .linked-token-chip{ padding:7px 10px; }
     .linked-token-unlink{ font-size:15px; padding:2px 4px; }
   }
+  #plot{width:960px;max-width:96vw;max-height:92dvh;background:var(--panel);color:var(--ink);border:1px solid var(--brass-dim);border-radius:10px;padding:0 18px 20px;font-size:14px;color-scheme:dark;}
+  #plot::backdrop{background:#05050bc9;}
+  #plot h2{position:sticky;top:0;background:var(--panel);margin:0;padding:14px 0;border-bottom:1px solid var(--line);line-height:38px;font-size:19px;}
+  #closePlot,#threads button{float:right;}
+  #plot .columns{display:grid;grid-template-columns:1fr 1fr;gap:22px;}
+  #plot section{min-width:0;}
+  #plot h3,#threads strong{color:var(--star);}
+  #threads .warning{color:#f1c780;}
+  #plot small{display:block;overflow:hidden;text-overflow:ellipsis;color:var(--ink-dim);}
+  #outline>div,#plot label{display:flex;gap:6px;align-items:center;margin:7px 0;}
+  #outline button:first-child,#plot select{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;}
+  #outline button:disabled{opacity:.35;}
+  #plot article,#plot form{background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:12px;margin:12px 0;}
+  #threads strong{line-height:38px;}
+  #plot input:not([type=checkbox]),#plot select{background:var(--void);color:var(--ink);border:1px solid var(--line);padding:9px;font-size:16px;border-radius:4px;}
+  #plot input:not([type=checkbox]),#plot form button{width:100%;margin-top:6px;}
+  @media(max-width:720px){#plot .columns{display:block;}#outline{max-height:32dvh;overflow:auto;}}
 </style>
 </head>
 <body>
+<dialog id="plot" aria-labelledby="plotTitle">
+  <h2 id="plotTitle"><button id="closePlot">閉じる</button>プロットと伏線</h2>
+  <div class="columns">
+    <section>
+      <h3>物語の順番</h3>
+      <small>↑ ↓ で並べ替え。シーン名を押すとマップに移動します。</small>
+      <div id="outline"></div>
+    </section>
+    <section>
+      <h3>伏線帳</h3>
+      <form>
+        <input name="threadName" aria-label="新しい伏線" required placeholder="例：彼だけが知っていた合言葉">
+        <label>仕込み<select name="setupScene" required></select></label>
+        <label>回収先<select name="payoffScene"></select></label>
+        <button class="primary">＋ 伏線を追加</button>
+      </form>
+      <output></output>
+      <label><input id="pendingOnly" type="checkbox">要確認だけ表示</label>
+      <div id="threads"></div>
+    </section>
+  </div>
+</dialog>
 <header>
   <div class="brand">
     <h1>星図</h1>
@@ -802,6 +841,7 @@
   <div class="header-right">
     <div class="toolbar-scroll" id="toolbarScroll">
       <button class="primary" id="addBtn">＋ シーン</button>
+      <button id="plotBtn">プロットと伏線</button>
       <button id="addNoteBtn">＋ 付箋</button>
       <button id="addRelayBtn" title="中継ノードを追加（線を経由させるための点）">＋ 中継点</button>
       <span class="info-tool" data-role="infotool" data-kind="dice" title="ドラッグしてシーンにドロップすると、判定条件つきの情報欄を挿入します">🎲 判定情報</span>
@@ -3829,6 +3869,137 @@
     addNode(w.x - nodeWidth()/2, w.y - 20);
   });
 
+  // Keep narrative order independent of canvas coordinates and stacking order.
+  function plotData(graph){
+    return {
+      plotOrder: Array.isArray(graph.plotOrder) ? graph.plotOrder : [],
+      threads: Array.isArray(graph.threads) ? graph.threads.filter(t=>t && typeof t.name==='string') : []
+    };
+  }
+
+  const plot = document.getElementById('plot');
+  const outline = plot.querySelector('#outline');
+  const threadList = plot.querySelector('#threads');
+  const pendingOnly = plot.querySelector('#pendingOnly');
+  const threadForm = plot.querySelector('form');
+  const setupScene = threadForm.elements.setupScene;
+  const payoffScene = threadForm.elements.payoffScene;
+  const threadName = threadForm.elements.threadName;
+
+  function plotButton(label, action, title){
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    if(title) button.title = title;
+    button.onclick = action;
+    return button;
+  }
+
+  function changePlot(update){
+    pushHistory();
+    update();
+    save();
+    renderPlot();
+  }
+
+  function renderPlot(){
+    const {plotOrder, threads} = plotData(state);
+    const nodes = new Map(state.nodes.map(n=>[n.id,n]));
+    const order = [...new Set([...plotOrder, ...nodes.keys()])].filter(id=>nodes.has(id));
+    const position = new Map(order.map((id,i)=>[id,i]));
+    const label = id => (position.get(id)+1)+'　'+(nodes.get(id).title || '無題');
+    function sceneSelect(select, value, placeholder){
+      select.replaceChildren(new Option(placeholder, ''));
+      order.forEach(id=>select.add(new Option(label(id), id)));
+      if(nodes.has(value)) select.value = value;
+    }
+    sceneSelect(setupScene, setupScene.value, '仕込みを選択');
+    sceneSelect(payoffScene, payoffScene.value, '回収は未定');
+    threadForm.querySelector('button').disabled = !order.length;
+    outline.replaceChildren();
+    if(!order.length) outline.textContent = 'マップで「＋ シーン」を押して、物語を始めましょう。';
+    order.forEach((id,i)=>{
+      const row = document.createElement('div');
+      const jump = plotButton(label(id), ()=>{ plot.close(); jumpToNode(id); }, 'マップで表示');
+      const preview = document.createElement('small');
+      preview.textContent = (nodes.get(id).text || '').slice(0,100);
+      jump.append(preview);
+      row.append(jump);
+      for(const step of [-1,1]){
+        const j = i+step;
+        const move = plotButton(step<0?'↑':'↓', ()=>changePlot(()=>{
+          [order[i],order[j]] = [order[j],order[i]];
+          state.plotOrder = order;
+        }), step<0?'前へ':'後ろへ');
+        move.disabled = j<0 || j>=order.length;
+        row.append(move);
+      }
+      outline.append(row);
+    });
+
+    threadList.replaceChildren();
+    let pending = 0;
+    threads.forEach((thread,i)=>{
+      const {from,to,name} = thread;
+      const warning = !nodes.has(from) ? '仕込みなし' : !nodes.has(to) ? '未回収'
+        : position.get(to)<position.get(from) ? '順序逆転' : '';
+      if(warning) pending++;
+      else if(pendingOnly.checked) return;
+      const card = document.createElement('article');
+      const status = document.createElement('strong');
+      status.textContent = warning || '回収設定済み';
+      if(warning) status.className = 'warning';
+      const remove = plotButton('削除', ()=>{
+        if(confirm('伏線「'+thread.name+'」を削除しますか？')) changePlot(()=>{
+          state.threads = threads.filter((_,index)=>index!==i);
+        });
+      });
+      const input = document.createElement('input');
+      input.value = name;
+      input.setAttribute('aria-label','伏線の内容');
+      input.onchange = ()=>{
+        if(!input.value.trim()){ input.value = thread.name; return; }
+        pushHistory();
+        thread.name = input.value.trim();
+        save();
+      };
+      card.append(remove,status,input);
+      for(const [key,caption] of [['from','仕込み'],['to','回収']]){
+        const field = document.createElement('label');
+        field.textContent = caption;
+        const select = document.createElement('select');
+        sceneSelect(select, thread[key], thread[key]?'削除されたシーン':'未定');
+        select.onchange = ()=>changePlot(()=>{ thread[key] = select.value; });
+        field.append(select);
+        card.append(field);
+      }
+      threadList.append(card);
+    });
+    plot.querySelector('output').textContent = '全 '+threads.length+' 件 ／ 要確認 '+pending+' 件';
+    if(!threadList.childElementCount) threadList.textContent = pendingOnly.checked ? '要確認の伏線はありません。' : '伏線を追加すると、ここで回収先を編集できます。';
+  }
+
+  threadForm.onsubmit = e=>{
+    e.preventDefault();
+    const name = threadName.value.trim();
+    if(!name || !setupScene.value) return;
+    const item = {name, from:setupScene.value, to:payoffScene.value};
+    threadName.value = payoffScene.value = '';
+    pendingOnly.checked = false;
+    changePlot(()=>{ state.threads = [item, ...plotData(state).threads]; });
+  };
+  pendingOnly.onchange = renderPlot;
+  plot.querySelector('#closePlot').onclick = ()=>plot.close();
+  document.getElementById('plotBtn').onclick = ()=>{
+    threadForm.reset();
+    pendingOnly.checked = false;
+    renderPlot();
+    const initial = selectedIds.size===1 ? [...selectedIds][0] : lastFocusedNodeId;
+    if(state.nodes.some(n=>n.id===initial)) setupScene.value = initial;
+    plot.showModal();
+    plot.scrollTop = 0;
+  };
+
   document.getElementById('addBtn').addEventListener('click', ()=>{
     addNode();
   });
@@ -4074,6 +4245,7 @@
           notes: Array.isArray(parsed.notes) ? parsed.notes : [],
           relays: Array.isArray(parsed.relays) ? parsed.relays : [],
           tokens: Array.isArray(parsed.tokens) ? parsed.tokens : [],
+          ...plotData(parsed),
           ideas: Array.isArray(parsed.ideas) ? parsed.ideas : [],
           currentNodeId: parsed.currentNodeId || null,
         };
@@ -4172,6 +4344,7 @@
           notes: Array.isArray(g.notes) ? g.notes : [],
           relays: Array.isArray(g.relays) ? g.relays : [],
           tokens: Array.isArray(g.tokens) ? g.tokens : [],
+          ...plotData(g),
           ideas: Array.isArray(g.ideas) ? g.ideas : [],
           currentNodeId: g.currentNodeId || null,
         }));
@@ -4262,6 +4435,7 @@
   document.getElementById('undoBtn').addEventListener('click', undo);
   document.getElementById('redoBtn').addEventListener('click', redo);
   window.addEventListener('keydown', (e)=>{
+    if(plot.open || e.target.matches?.('input,textarea,select')) return;
     if((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z'){
       if(document.activeElement && document.activeElement.isContentEditable) return;
       e.preventDefault(); undo();
