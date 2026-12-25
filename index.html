@@ -964,6 +964,82 @@
     #notebook nav{display:flex;padding:4px;}
     #notebook main{padding:10px;}
   }
+  /* Notebook timeline. Keep the column and row labels visible while panning. */
+  #notebook .timeline-switch{display:flex;background:var(--void);padding:2px;border-radius:10px;}
+  #notebook .timeline-switch button{margin:0;border:0;background:none;color:var(--ink-dim);}
+  #notebook .timeline-switch [aria-pressed=true]{background:var(--panel-2);color:var(--brass);}
+  #notebook main:has(.flow-window){display:flex;flex-direction:column;gap:10px;}
+  .flow-key{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;color:var(--ink-dim);font-size:13px;}
+  .flow-key strong{color:var(--brass);}
+  .flow-key .vertical{color:var(--star);}
+  .flow-key label{display:inline-flex;gap:5px;align-items:center;cursor:pointer;}
+  .flow-key input{accent-color:var(--brass);}
+  .flow-window{
+    flex:1;min-height:245px;overflow:auto;isolation:isolate;border:1px solid var(--line);
+    border-radius:12px;background:var(--void);overscroll-behavior:contain;scroll-padding:68px 20px 32px 128px;
+  }
+  .flow-grid{
+    --time-col:104px;--card:180px;--gutter:16px;
+    position:relative;display:grid;width:max-content;
+    grid-template-columns:var(--time-col) repeat(var(--people),max-content);
+    grid-auto-rows:auto;
+  }
+  .flow-grid .axis{
+    position:sticky;display:flex;align-items:center;justify-content:center;min-height:54px;
+    border-bottom:1px solid var(--line);border-right:1px solid var(--line);background:var(--panel);z-index:4;
+  }
+  .flow-grid .time{left:0;flex-wrap:wrap;align-content:center;}
+  .flow-grid .person{top:0;}
+  .flow-grid .corner{z-index:5;top:0;left:0;font-size:12px;color:var(--ink-dim);}
+  #notebook .axis button{min-width:0;border:0;background:transparent;padding:6px;color:var(--ink);}
+  #notebook .time button:first-child{width:100%;color:var(--star);font-weight:bold;}
+  #notebook .time button:disabled{opacity:.25;}
+  #notebook .person button{font-weight:600;max-width:var(--card);}
+  .flow-cell{
+    padding:20px var(--gutter);min-height:136px;
+    box-shadow:inset -1px -1px 0 #778ab322;display:flex;justify-content:center;gap:36px;min-width:calc(var(--card) + var(--gutter) * 2);
+  }
+  .flow-cell:hover{background:#85acff09;}
+  .flow-node{
+    display:flex;flex-direction:column;
+    position:relative;z-index:2;box-sizing:border-box;width:var(--card);
+    background:var(--panel-2);border:1px solid #5e7fa2;border-radius:12px;
+    box-shadow:0 4px 12px #0003;overflow:hidden;
+  }
+  #notebook .flow-node button{margin:0;border:0;background:transparent;}
+  #notebook .flow-node button:hover{background:#ffffff0a;}
+  #notebook .flow-node .flow-entry{flex:1;display:block;width:100%;text-align:left;padding:9px 11px;font-size:15px;line-height:1.55;}
+  #notebook .flow-entry:focus{outline-offset:-3px;}
+  .flow-entry span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
+  .flow-entry small{display:block;margin-top:5px;color:var(--star);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+  .flow-node .mini-tools{display:flex;align-items:center;border-top:1px solid var(--line);}
+  #notebook .mini-tools button{font-size:13px;color:var(--ink-dim);padding:6px 8px;}
+  #notebook .mini-tools .scene-jump{padding:4px;color:var(--star);}
+  #notebook .mini-tools .join{color:var(--brass);margin-right:auto;}
+  #notebook .flow-empty{align-self:flex-start;transform:translateX(-48px);z-index:2;border-radius:50%;width:34px;height:34px;padding:0;background:var(--void);color:var(--ink-dim);}
+  #notebook main .flow-window svg{
+    position:absolute;inset:0;width:100%;height:100%;max-height:none;pointer-events:none;z-index:1;
+  }
+  .flow-window path{fill:none;stroke-width:1.8;stroke-linecap:round;}
+  .flow-window .sequence{stroke:var(--star);}
+  .flow-window .cross{stroke:var(--brass);}
+  .flow-window path.simultaneous{stroke:var(--ink-dim);stroke-dasharray:3 6;opacity:.7;}
+  .flow-window path.manual{stroke-width:2.5;}
+  .flow-window path.inferred{stroke-dasharray:3 5;opacity:.8;}
+  #notebook .flow-node .thread-tag{
+    color:var(--brass);display:block;text-align:left;width:100%;padding:5px 7px;
+    border-top:1px solid #b8944f55;font-size:13px;background:#b8944f12;
+  }
+  #notebook .flow-node .thread-tag.inferred{border-top-style:dashed;color:#d4c099;}
+  #notebook .flow-node .thread-tag:hover{background:#b8944f28;}
+  #recordEditor p{overflow-wrap:anywhere;}
+  @media(max-width:750px){
+    .flow-grid{--time-col:80px;--card:174px;--gutter:16px;}
+    .flow-window{scroll-padding-left:86px;}
+    #notebook .person button{font-size:13px;}
+    #notebook main:has(.flow-window) .tools{gap:3px;}
+    #notebook main:has(.flow-window) .tools button{padding:7px;font-size:13px;}
+  }
 </style>
 </head>
 <body>
@@ -1419,7 +1495,9 @@
           if(!Array.isArray(parsed.relays)) parsed.relays = [];
           if(!Array.isArray(parsed.tokens)) parsed.tokens = [];
           if(!Array.isArray(parsed.ideas)) parsed.ideas = [];
-          parsed.records = plotData(parsed).records;
+          const data=plotData(parsed);
+          parsed.records=data.records;
+          parsed.timelineLinks=data.timelineLinks;
           if(parsed.currentNodeId === undefined) parsed.currentNodeId = null;
           // migrate the old single-token-per-node shape into a list
           parsed.nodes.forEach(n=>{
@@ -4484,11 +4562,17 @@
       });
     }
     const footer=el('footer',form);
+    const links=state.timelineLinks||[];
+    const remaining=old&&type==='行動'?links.filter(l=>l.from!==old.id&&l.to!==old.id):links;
+    const linked=remaining.length!==links.length;
     if(old) action(footer,'削除',()=>{
       if(records().some(r=>r!==old && Object.values(r).includes(old.id))) return alert('関連する記録があります。先にリンクを外してください。');
-      if(confirm('この記録を削除しますか？')){
+      if(confirm(linked?'この行動と、行動に付けたつながりを削除しますか？':'この記録を削除しますか？')){
         recordEditor.close();
-        commit(()=>state.records.splice(state.records.indexOf(old),1));
+        commit(()=>{
+          if(linked) state.timelineLinks=remaining;
+          state.records.splice(state.records.indexOf(old),1);
+        });
       }
     });
     action(footer,'キャンセル',()=>recordEditor.close());
@@ -4510,8 +4594,11 @@
       }
       if(type==='認識'&&!archived(r)&&rows(type).some(x=>x!==old&&['事件','時点','対象'].every(k=>x[k]===r[k])))
         return alert('同じ時点の認識があります。既存の記録を編集してください。');
+      const unlink=linked&&(old.時点!==r.時点||old.人物!==r.人物);
+      if(unlink&&!confirm('人物や時点を変更すると、この行動に付けたつながりが外れます。変更しますか？')) return;
       recordEditor.close();
       commit(()=>{
+        if(unlink) state.timelineLinks=remaining;
         if(old){
           if(type==='人物') for(const key of profilePresets) delete old[key];
           Object.assign(old,r);
@@ -4551,6 +4638,233 @@
       })).disabled=!list[j];
     }
   }
+  // The timeline diagram is a view of notebook records, independent of the scene map.
+  let diagramMode=true, showMatches=true;
+  let diagramObserver;
+  try{ diagramMode=localStorage.getItem('hoshizu-timeline-view')!=='table'; }catch{}
+  function stopDiagram(){
+    diagramObserver?.disconnect();
+    diagramObserver=null;
+  }
+  notebook.addEventListener('close',stopDiagram);
+
+  function timelineSwitch(tools){
+    const group=el('div',tools,null,'timeline-switch');
+    for(const [mode,label] of [[true,'ノード図'],[false,'表']]){
+      const b=action(group,label,()=>{
+        if(diagramMode===mode) return;
+        diagramMode=mode;
+        try{ localStorage.setItem('hoshizu-timeline-view',mode?'diagram':'table'); }catch{}
+        repaint();
+      });
+      b.setAttribute('aria-pressed',String(diagramMode===mode));
+    }
+  }
+
+  function showScene(id){
+    notebook.close();
+    viewport.scale=Math.max(1,viewport.scale);
+    jumpToNode(id);
+  }
+
+  // Cross-person links reference the original action IDs, not any generated scenes.
+  const crossKey=(a,b)=>a<b?edgeKey(a,b):edgeKey(b,a);
+  function editCrossing(source,slot,names,initial){
+    const targets=slot.filter(other=>other.人物!==source.人物);
+    const form=recordEditor.querySelector('form');
+    form.replaceChildren();
+    el('h2',form,'同じ時点の行動をつなぐ');
+    const describeAction=r=>names.get(r.人物)+' ／ '+(r.行動||r.場所||'行動未記入');
+    el('p',form,name('時点',source.時点)+'　'+describeAction(source));
+    if(!targets.length){
+      el('p',form,'この時点には他の人物の行動がありません。別の人物の列に「＋」で行動を追加してください。');
+      action(el('footer',form),'閉じる',()=>recordEditor.close());
+      form.onsubmit=e=>e.preventDefault();
+      recordEditor.showModal();
+      return;
+    }
+    const partner=el('select',el('label',form,'相手の行動'));
+    for(const r of targets) partner.add(new Option(describeAction(r),r.id));
+    if(initial) partner.value=initial;
+    const label=el('input',el('label',form,'つながりの名前'));
+    label.placeholder='例：目撃、会話、すれ違い';
+    label.required=true;
+    const direction=el('select',el('label',form,'向き'));
+    direction.add(new Option('双方の関わり','both'));
+    direction.add(new Option('この人物 → 相手','out'));
+    direction.add(new Option('相手 → この人物','in'));
+    const footer=el('footer',form);
+    const pair=()=>crossKey(source.id,partner.value);
+    const otherLinks=()=>(state.timelineLinks||[]).filter(l=>crossKey(l.from,l.to)!==pair());
+    const remove=action(footer,'線を削除',()=>{
+      if(!confirm('このつながりを削除しますか？')) return;
+      recordEditor.close();
+      commit(()=>state.timelineLinks=otherLinks());
+    });
+    action(footer,'キャンセル',()=>recordEditor.close());
+    el('button',footer,'保存','primary').type='submit';
+    partner.onchange=()=>{
+      const saved=(state.timelineLinks||[]).find(l=>crossKey(l.from,l.to)===pair());
+      label.value=saved?.label||'';
+      direction.value=!saved?.directed?'both':saved.from===source.id?'out':'in';
+      remove.hidden=!saved;
+    };
+    partner.onchange();
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(!label.value.trim()) return label.focus();
+      const [from,to]=direction.value==='in'?[partner.value,source.id]:[source.id,partner.value];
+      recordEditor.close();
+      commit(()=>state.timelineLinks=[...otherLinks(),{from,to,label:label.value.trim(),directed:direction.value!=='both'}]);
+    };
+    recordEditor.showModal();
+    recordEditor.scrollTop=0;
+  }
+
+  function slotLinks(slots,nodes,names,guide){
+    const lines=[];
+    const manual=new Map((state.timelineLinks||[]).map(l=>[crossKey(l.from,l.to),l]));
+    const events=new Set(rows('事件').map(r=>r.id));
+    const check=el('label',guide);
+    const suggestions=el('input',check);
+    suggestions.type='checkbox';
+    suggestions.checked=showMatches;
+    check.append('同じ場所・事件を強調');
+    suggestions.onchange=()=>{showMatches=suggestions.checked;repaint();};
+    for(const slot of slots){
+      const lastPlace=new Map(), lastEvent=new Map();
+      for(let j=0;j<slot.length;j++){
+        const b=slot[j];
+        const place=typeof b.場所==='string'?b.場所.trim():'';
+        const hasPlace=place&&!['不明','未定','なし'].includes(place);
+        const hasEvent=events.has(b.事件);
+        // Only link consecutive matches in a crowd. A shared time alone implies no interaction.
+        for(let i=0;i<j;i++){
+          const a=slot[i];
+          if(a.人物===b.人物) continue;
+          const saved=manual.size&&manual.get(crossKey(a.id,b.id));
+          const samePlace=hasPlace&&lastPlace.get(place)===a;
+          const sameEvent=hasEvent&&lastEvent.get(b.事件)===a;
+          const match=showMatches&&(samePlace||sameEvent);
+          if(!saved&&!match&&i!==j-1) continue;
+          const kind=saved?'manual':match?'inferred':'simultaneous';
+          lines.push({from:a.id,to:b.id,kind,adjacent:j===i+1});
+          if(!saved&&!match) continue;
+          const text=saved?saved.label: [samePlace&&'同じ場所',sameEvent&&'同じ事件'].filter(Boolean).join('・');
+          const arrow=!saved?'':!saved.directed?'↔ ':saved.from===a.id?'→ ':'← ';
+          const tag=action(nodes.get(a.id),arrow+text+' · '+names.get(b.人物),
+            ()=>editCrossing(a,slot,names,b.id),'thread-tag '+kind);
+          tag.title=text+'　'+names.get(b.人物)+' ／ '+(b.行動||'行動未記入');
+        }
+        if(hasPlace) lastPlace.set(place,b);
+        if(hasEvent) lastEvent.set(b.事件,b);
+      }
+    }
+    return lines;
+  }
+
+
+  function drawDiagram(grid,nodes,sequence,crossings){
+    const svg=grid.querySelector('svg');
+    const origin=grid.getBoundingClientRect();
+    const rects=new Map();
+    for(const [id,card] of nodes){
+      const rect=card.getBoundingClientRect();
+      const x=rect.left-origin.left, y=rect.top-origin.top;
+      rects.set(id,{x,y,right:x+rect.width,bottom:y+rect.height,
+        cx:x+rect.width/2,cy:y+rect.height/2});
+    }
+    const frag=document.createDocumentFragment();
+    function line(cls,d){
+      const path=document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',d);
+      path.setAttribute('class',cls);
+      frag.append(path);
+    }
+    for(const [start,end] of sequence){
+      const a=rects.get(start), b=rects.get(end);
+      const mid=(a.bottom+b.y)/2;
+      line('sequence',`M${a.cx} ${a.bottom} C${a.cx} ${mid},${b.cx} ${mid},${b.cx} ${b.y} m-5 -8 l5 7 5 -7`);
+    }
+    for(const {from,to,kind,adjacent} of crossings){
+      const a=rects.get(from), b=rects.get(to);
+      const y=a.bottom+10;
+      line('cross '+kind,adjacent
+        ? `M${a.right} ${a.cy} H${b.x}`
+        : `M${a.right} ${a.cy} h12 V${y} H${b.x-12} V${b.cy} H${b.x}`);
+    }
+    svg.replaceChildren(frag);
+  }
+
+  function timelineDiagram(people,times,cells,sceneIds,scroll){
+    const guide=el('div',desk,null,'flow-key');
+    el('span',guide,'↓ 人物の時系列','vertical');
+    el('span',guide,'┄ 同じ時点');
+    el('strong',guide,'━ 人物間の関わり');
+    if(!people.length||!times.length){
+      el('p',desk,'人物と時点を追加すると、交わる場所の「＋」から行動を書き込めます。');
+      return;
+    }
+    const pane=el('div',desk,null,'flow-window');
+    const board=el('div',pane,null,'flow-grid');
+    board.style.setProperty('--people',people.length);
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('aria-hidden','true');
+    board.append(svg);
+    el('div',board,'時点 ／ 人物','axis person time corner');
+    const slots=[];
+    const nodes=new Map();
+    const sequence=[];
+    const names=new Map(people.map(p=>[p.id,p.名前]));
+    const previous=new Map();
+    for(const p of people){
+      const head=el('div',board,null,'axis person');
+      action(head,p.名前,()=>edit('人物',p));
+    }
+    for(const t of times){
+      const header=el('div',board,null,'axis time');
+      action(header,t.日時,()=>edit('時点',t));
+      shift(header,times,t,state.records);
+      const slot=[];
+      slots.push(slot);
+      for(const p of people){
+        const cell=el('div',board,null,'flow-cell');
+        const items=cells.get(JSON.stringify([p.id,t.id]))||[];
+        const insert=()=>edit('行動',null,{人物:p.id,時点:t.id});
+        if(!items.length){
+          action(cell,'＋',insert,'flow-empty').title=p.名前+'・'+t.日時+' の行動を追加';
+          continue;
+        }
+        const conflict=new Set(items.map(r=>r.場所).filter(Boolean)).size>1;
+        for(const r of items){
+          slot.push(r);
+          for(const before of previous.get(p.id)||[]) sequence.push([before.id,r.id]);
+          const card=el('div',cell,null,'flow-node');
+          nodes.set(r.id,card);
+          const body=action(card,'',()=>edit('行動',r),'flow-entry');
+          body.dataset.actionId=r.id;
+          body.title=p.名前+' ／ '+t.日時+'　'+(r.行動||'行動を編集');
+          el('span',body,r.行動||r.感情||r.現在の目的||'行動未記入');
+          if(r.場所) el('small',body,'⌖ '+r.場所);
+          const alias=r.偽名||names.get(r.外見上の人物);
+          if(alias) el('small',body,'外見・偽名　'+alias);
+          if(conflict) el('small',body,'⚠ 場所が重複','alert');
+          const bar=el('div',card,null,'mini-tools');
+          action(bar,'つなぐ',()=>editCrossing(r,slot,names),'join');
+          if(sceneIds.has(r.シーン)) action(bar,'マップへ ↗',()=>showScene(r.シーン),'scene-jump');
+          action(bar,'＋',insert).title='この時点に行動を追加';
+        }
+        previous.set(p.id,items);
+      }
+    }
+    const crossings=slotLinks(slots,nodes,names,guide);
+    const draw=()=>drawDiagram(board,nodes,sequence,crossings);
+    diagramObserver=new ResizeObserver(draw);
+    diagramObserver.observe(board);
+    for(const card of nodes.values()) diagramObserver.observe(card);
+    if(scroll){pane.scrollLeft=scroll.left;pane.scrollTop=scroll.top;}
+  }
+
   // Keep the source as a separate memo. Draft prose and plot order belong to the author.
   function timelinePlan(people,times,actions){
     const byId=new Map(state.nodes.map(n=>[n.id,n]));
@@ -4616,6 +4930,7 @@
   }
 
   function previewTimeline(plan){
+    stopDiagram();
     desk.replaceChildren();
     desk.scrollTop=0;
     const {entries,tracks,links,manual,skipped,stale}=plan;
@@ -4724,6 +5039,9 @@
   }
 
   function repaint(){
+    const previousPane=desk.querySelector('.flow-window');
+    const scroll=previousPane&&{left:previousPane.scrollLeft,top:previousPane.scrollTop};
+    stopDiagram();
     nav.replaceChildren();
     for(const t of tabs) action(nav,t,()=>{tab=t;desk.scrollTop=0;repaint();},tab===t?'active':'');
     desk.replaceChildren();
@@ -4797,6 +5115,7 @@
         }
       }
     }else if(tab==='タイムライン'){
+      timelineSwitch(tools);
       action(tools,'ノード自動生成',()=>previewTimeline(timelinePlan(people,times,actions)),'primary');
       add(tools,'人物');add(tools,'時点');add(tools,'行動',{時点:when,人物:who});
       const sceneIds=new Set(state.nodes.map(n=>n.id));
@@ -4806,6 +5125,7 @@
         if(!cells.has(key)) cells.set(key,[]);
         cells.get(key).push(r);
       }
+      if(diagramMode){timelineDiagram(people,times,cells,sceneIds,scroll);return;}
       el('p',desk,'セルを押して行動を記録。同じ時点で場所が複数あると警告します。気分は −3（低）〜 +3（高）です。');
       const table=el('table',el('div',desk,null,'scroll'));
       const header=el('tr',table);
@@ -4822,11 +5142,7 @@
           for(const r of items){
             const entry=action(cell,[r.行動,r.場所,r.偽名|| (r.外見上の人物&&name('人物',r.外見上の人物))].filter(Boolean).join(' ／ ')||'編集',()=>edit('行動',r));
             entry.dataset.actionId=r.id;
-            if(sceneIds.has(r.シーン)) action(cell,'マップへ ↗',()=>{
-              notebook.close();
-              viewport.scale=Math.max(1,viewport.scale);
-              jumpToNode(r.シーン);
-            },'scene-jump');
+            if(sceneIds.has(r.シーン)) action(cell,'マップへ ↗',()=>showScene(r.シーン),'scene-jump');
           }
           add(cell,'行動',{人物:p.id,時点:t.id},'＋');
         }
@@ -4992,6 +5308,8 @@
   function plotData(graph){
     return {
       records: Array.isArray(graph.records) ? graph.records.filter(r=>r && typeof r.id==='string' && Object.hasOwn(fields,r.type)) : [],
+      timelineLinks: Array.isArray(graph.timelineLinks) ? graph.timelineLinks.filter(l=>l &&
+        typeof l.from==='string' && typeof l.to==='string' && l.from!==l.to && typeof l.label==='string') : [],
       plotOrder: Array.isArray(graph.plotOrder) ? graph.plotOrder : [],
       threads: Array.isArray(graph.threads) ? graph.threads.filter(t=>t && typeof t.name==='string') : []
     };
