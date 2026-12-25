@@ -842,6 +842,7 @@
     <div class="toolbar-scroll" id="toolbarScroll">
       <button class="primary" id="addBtn">＋ シーン</button>
       <button id="plotBtn">プロットと伏線</button>
+      <button id="installApp" hidden>アプリをインストール</button>
       <button id="addNoteBtn">＋ 付箋</button>
       <button id="addRelayBtn" title="中継ノードを追加（線を経由させるための点）">＋ 中継点</button>
       <span class="info-tool" data-role="infotool" data-kind="dice" title="ドラッグしてシーンにドロップすると、判定条件つきの情報欄を挿入します">🎲 判定情報</span>
@@ -4505,7 +4506,18 @@
 })();
 </script>
 <script>
-  if('serviceWorker' in navigator){
+  const installButton = document.getElementById('installApp');
+  window.addEventListener('beforeinstallprompt', event=>{
+    event.preventDefault();
+    installButton.hidden = false;
+    installButton.onclick = async ()=>{
+      installButton.hidden = true;
+      await event.prompt();
+    };
+  });
+  window.addEventListener('appinstalled', ()=>{ installButton.hidden = true; });
+
+  if(location.protocol !== 'file:' && 'serviceWorker' in navigator){
     window.addEventListener('load', ()=>{
       navigator.serviceWorker.register('./sw.js').then((reg) => {
         // re-check for a new version whenever the app is brought back to the
@@ -4519,7 +4531,8 @@
     // once a new service worker takes over, the page it's controlling is
     // still running old code -- reload once, automatically, so a fresh
     // deploy shows up without the user needing to manually refresh twice
-    let swRefreshed = false;
+    // The first install already has the latest page. Keep edits in progress.
+    let swRefreshed = !navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if(swRefreshed) return;
       swRefreshed = true;
