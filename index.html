@@ -882,9 +882,62 @@
     #projectMode{font-size:13px;padding:8px 3px;}
     .cthulhu #projectMode{max-width:124px;}
   }
+  #notebook,#recordEditor{
+    color-scheme:dark;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+    width:min(1190px,96vw);max-width:96vw;height:91dvh;padding:0;border-radius:16px;
+    font-size:15px;line-height:1.65;overflow:hidden;
+  }
+  #notebook[open]{display:grid;grid-template:60px minmax(0,1fr)/170px minmax(0,1fr);}
+  #notebook::backdrop,#recordEditor::backdrop{background:#030916c9;}
+  #notebook h2{grid-column:1/-1;margin:0;padding:10px 20px;font-size:21px;border-bottom:1px solid var(--line);}
+  #notebook h2 button{float:right;}
+  #notebook nav{overflow:auto;padding:12px;background:var(--void);}
+  #notebook nav button{display:block;text-align:left;width:100%;border:0;background:none;color:var(--ink-dim);}
+  #notebook nav button.active{color:var(--brass);background:var(--panel-2);}
+  #notebook main{overflow:auto;padding:18px;}
+  #notebook .tools,#recordEditor footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+  #notebook .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;}
+  #notebook article{margin:8px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--void);}
+  #notebook p{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink-dim);user-select:text;}
+  #notebook h3,#notebook b{color:var(--star);}
+  #notebook button{margin:2px;white-space:normal;overflow-wrap:anywhere;}
+  #notebook nav button{white-space:nowrap;}
+  #notebook nav button:hover{color:var(--brass);}
+  #notebook main svg{display:block;width:100%;max-height:300px;}
+  #notebook main svg circle{cursor:pointer;}
+  #notebook main .tools select{max-width:min(260px,100%);}
+  #notebook .scroll{overflow:auto;max-height:62dvh;}
+  #notebook table{border-spacing:0;width:100%;}
+  #notebook :is(td,th){padding:8px;min-width:155px;border:1px solid var(--line);overflow-wrap:anywhere;}
+  #notebook th{background:var(--panel);position:sticky;top:0;}
+  #notebook th:first-child{left:0;z-index:1;}
+  #notebook tr:first-child th{z-index:2;}
+  #notebook tr:first-child th:first-child{z-index:3;}
+  #notebook td button{display:block;width:100%;}
+  #notebook .alert{display:block;color:#ffb27d;}
+  #notebook .locations{height:360px;margin:15px;background:radial-gradient(var(--line) 1px,var(--void) 1px) 0 0/18px 18px;position:relative;cursor:crosshair;}
+  #notebook .locations button{position:absolute;transform:translate(-50%,-50%);color:var(--brass);max-width:40%;}
+  #recordEditor{width:min(540px,94vw);height:auto;max-height:88dvh;overflow:auto;padding:0 20px;}
+  #recordEditor label{display:block;margin:12px 0;color:var(--ink-dim);}
+  :is(#notebook,#recordEditor) :is(input,textarea,select),#threads select{
+    border:1px solid var(--line);background:var(--void);color:var(--ink);border-radius:7px;
+    font:inherit;padding:8px;max-width:100%;user-select:text;
+  }
+  #recordEditor :is(input,textarea,select),#notebook textarea{width:100%;display:block;font-size:16px;}
+  #recordEditor footer{position:sticky;bottom:0;padding:14px 0;background:var(--panel);justify-content:flex-end;}
+  @media(max-width:750px){
+    #notebook[open]{grid-template:60px auto minmax(0,1fr)/minmax(0,1fr);}
+    #notebook nav{display:flex;padding:4px;}
+    #notebook main{padding:10px;}
+  }
 </style>
 </head>
 <body>
+<dialog id="notebook" aria-label="物語資料室">
+  <h2><button>閉じる</button>物語資料室</h2>
+  <nav aria-label="資料の種類"></nav><main></main>
+</dialog>
+<dialog id="recordEditor" aria-label="記録の編集"><form></form></dialog>
 <dialog id="plot" aria-labelledby="plotTitle">
   <h2 id="plotTitle"><button id="closePlot">閉じる</button>プロットと伏線</h2>
   <div class="columns">
@@ -897,7 +950,7 @@
       <h3>伏線帳</h3>
       <form>
         <input name="threadName" aria-label="新しい伏線" required placeholder="例：彼だけが知っていた合言葉">
-        <label>仕込み<select name="setupScene" required></select></label>
+        <label>仕込み<select name="setupScene"></select></label>
         <label>回収先<select name="payoffScene"></select></label>
         <button class="primary">＋ 伏線を追加</button>
       </form>
@@ -946,6 +999,7 @@
   <div class="header-right">
     <div class="toolbar-scroll" id="toolbarScroll">
       <button class="primary" id="addBtn">＋ シーン</button>
+      <button id="notebookBtn">資料室</button>
       <button id="plotBtn">プロットと伏線</button>
       <select id="projectMode" aria-label="プロジェクトのモード" title="この作品のモードを切り替えます。切り替えてもデータは残ります。">
         <option value="normal">通常モード</option>
@@ -1330,6 +1384,7 @@
           if(!Array.isArray(parsed.relays)) parsed.relays = [];
           if(!Array.isArray(parsed.tokens)) parsed.tokens = [];
           if(!Array.isArray(parsed.ideas)) parsed.ideas = [];
+          parsed.records = plotData(parsed).records;
           if(parsed.currentNodeId === undefined) parsed.currentNodeId = null;
           // migrate the old single-token-per-node shape into a list
           parsed.nodes.forEach(n=>{
@@ -1861,6 +1916,8 @@
 
   function deleteProject(id){
     if(projects.length <= 1) return; // always keep at least one project
+    flushSave();
+    versions(id,null).catch(()=>{});
     projects = projects.filter(p=>p.id!==id);
     localStorage.removeItem(graphKey(id));
     saveProjectsList();
@@ -1959,6 +2016,7 @@
       const p = currentProject();
       if(p){ p.updatedAt = Date.now(); saveProjectsList(); }
       setStatus('保存済み');
+      versions(activeProjectId,structuredClone(state)).catch(()=>setStatus('履歴の保存に失敗'));
     }catch(e){ setStatus('保存に失敗'); }
   }
   window.addEventListener('pagehide', ()=>{
@@ -4080,8 +4138,409 @@
   });
 
   // Keep narrative order independent of canvas coordinates and stacking order.
+  // Story notebook. References use stable IDs, never names or chronological indices.
+  const notebook = document.getElementById('notebook');
+  const recordEditor = document.getElementById('recordEditor');
+  const desk = notebook.querySelector('main');
+  const nav = notebook.querySelector('nav');
+  const certainty = ['検討中','仮決定','確定','没案'];
+  const fields = {
+    人物:{名前:'短',最終目的:'文',現在の目的:'文',動機:'文',秘密:'文',恐れ:'文',優先順位:'文',計画:'文',誤算:'文',保険:'文'},
+    時点:{日時:'短',補足:'文'},
+    事件:{事件名:'短',発生:'時点',シーン:'シーン',真相:'文',場所:'短'},
+    行動:{人物:'人物',時点:'時点',行動:'文',場所:'短',事件:'事件',シーン:'シーン',現在の目的:'文',外見上の人物:'人物',偽名:'短',感情:'短',気分:['','-3','-2','-1','0','1','2','3']},
+    認識:{事件:'事件',対象:'対象',時点:'時点',認識:'文',シーン:'シーン'},
+    未解決:{疑問:'短',優先度:['高','中','低'],状態:['未解決','解決済み'],人物:'人物',事件:'事件',時点:'時点',シーン:'シーン',回答:'文'},
+    分岐:{案名:'短',シーン:'シーン',展開:'文',メリット:'文',デメリット:'文',採否:['比較中','採用','不採用'],事件:'事件'},
+    証拠:{証拠名:'短',事件:'事件',発見者:'短',指し示す人物:'人物',信頼性:['不明','高','中','低'],真偽:['不明','本物','偽物'],解釈:'文',解釈の妥当性:['不明','正しい','誤り'],時点:'時点'},
+    関係:{人物:'人物',相手:'人物',関係:'短',理由:'文'},
+    辞典:{名称:'短',分類:['組織','地名','能力','用語','台詞','モチーフ','その他'],出典:['独自設定','原作設定'],内容:'文',人物:'人物',事件:'事件',シーン:'シーン'},
+    地点:{地名:'短',横位置:'数',縦位置:'数',人物:'人物',事件:'事件',時点:'時点'}
+  };
+  const required = {行動:['時点'],認識:['対象','時点','認識'],関係:['相手','関係']};
+  const tabs = ['集中','タイムライン','真相と認識','未解決','人物','開示順','分岐','相関図','証拠','感情','辞典','地図','進捗','検索・出力','没案','履歴'];
+  let tab, who, when, incident, query, openOnly;
+  const records = ()=>state.records || [];
+  const archived = r=>r.確定度==='没案'||r.採否==='不採用';
+  const rows = type=>records().filter(r=>r.type===type && !archived(r));
+  function el(tag,parent,text,cls){
+    const x=document.createElement(tag);
+    if(text!=null) x.textContent=text;
+    if(cls) x.className=cls;
+    parent.append(x);
+    return x;
+  }
+  function action(parent,text,fn,cls){
+    const b=el('button',parent,text,cls);
+    b.type='button';
+    b.onclick=fn;
+    return b;
+  }
+  function options(type){
+    if(Array.isArray(type)) return type.map(x=>[x,x||'未記録']);
+    if(type==='シーン') return state.nodes.map((n,i)=>[n.id,n.title||'無題 '+(i+1)]);
+    if(type==='対象') return [['reader','読者'],...options('人物')];
+    return rows(type).map(r=>[r.id,r[Object.keys(fields[type])[0]]]);
+  }
+  function name(type,id){
+    if(!id) return '—';
+    return options(type).find(pair=>pair[0]===id)?.[1] || '（没案・削除済み）';
+  }
+  function picker(parent,type,value,placeholder,change){
+    const s=el('select',parent);
+    if(placeholder) s.add(new Option(placeholder,''));
+    for(const [id,title] of options(type)) s.add(new Option(title,id));
+    if(value){
+      if(!Array.from(s.options).some(o=>o.value===value)) s.add(new Option('（没案・削除済み）',value));
+      s.value=value;
+    }
+    if(change) s.onchange=()=>{change(s.value); repaint();};
+    return s;
+  }
+  function describe(r){
+    return Object.entries(fields[r.type]).filter(([k])=>r[k]).map(([k,t])=>
+      k+'　'+(fields[t]||t==='対象'||t==='シーン'?name(t,r[k]):r[k])).join('\n');
+  }
+  function commit(fn){
+    pushHistory();
+    state.records ||= [];
+    fn();
+    save();
+    flushSave();
+    repaint();
+  }
+  function edit(type,old,defaults={}){
+    const form=recordEditor.querySelector('form');
+    form.replaceChildren();
+    el('h2',form,type+(old?'を編集':'を追加'));
+    const values=old||defaults;
+    const controls={};
+    for(const [key,t] of Object.entries({...fields[type],確定度:certainty})){
+      const label=el('label',form,key+(t==='数'?'（0〜100%）':''));
+      let input;
+      if(['短','文','数'].includes(t)){
+        input=el(t==='文'?'textarea':'input',label);
+        if(t==='数'){input.type='number';input.min=0;input.max=100;}
+        input.value=values[key]??(t==='数'?50:'');
+      }else input=picker(label,t,values[key],Array.isArray(t)?null:'選択してください');
+      input.required=key===Object.keys(fields[type])[0]||!!required[type]?.includes(key);
+      if(input.required) label.firstChild.appendData(' *');
+      input.name=key;
+      controls[key]=input;
+    }
+    if(type==='分岐'){
+      action(form,'選択シーンの本文を複製',()=>{
+        const n=state.nodes.find(n=>n.id===controls.シーン.value);
+        if(!n) return controls.シーン.focus();
+        if(!controls.展開.value||confirm('案の展開を選択シーンの本文で置き換えますか？')) controls.展開.value=n.text;
+      });
+    }
+    const footer=el('footer',form);
+    if(old) action(footer,'削除',()=>{
+      if(records().some(r=>r!==old && Object.values(r).includes(old.id))) return alert('関連する記録があります。先にリンクを外してください。');
+      if(confirm('この記録を削除しますか？')){
+        recordEditor.close();
+        commit(()=>state.records.splice(state.records.indexOf(old),1));
+      }
+    });
+    action(footer,'キャンセル',()=>recordEditor.close());
+    el('button',footer,'保存','primary').type='submit';
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const r={id:old?.id||uid(),type};
+      for(const [k,input] of Object.entries(controls)){
+        r[k]=input.value.trim();
+        if(input.required&&!r[k]) return input.focus();
+      }
+      if(['人物','事件','時点'].includes(type)){
+        const key=Object.keys(fields[type])[0];
+        if(!archived(r)&&rows(type).some(x=>x!==old&&x[key]===r[key])) return alert('同じ名前の記録があります。');
+      }
+      if(type==='認識'&&!archived(r)&&rows(type).some(x=>x!==old&&['事件','時点','対象'].every(k=>x[k]===r[k])))
+        return alert('同じ時点の認識があります。既存の記録を編集してください。');
+      recordEditor.close();
+      commit(()=>{
+        if(old) Object.assign(old,r); else state.records.push(r);
+        if(type==='人物') who=r.id;
+        if(type==='時点') when=r.id;
+        if(type==='事件') incident=r.id;
+      });
+    };
+    recordEditor.showModal();
+    recordEditor.scrollTop=0;
+  }
+  function add(parent,type,defaults={},title='＋ '+type){
+    return action(parent,title,()=>edit(type,null,defaults));
+  }
+  function card(parent,r){
+    const c=el('article',parent);
+    action(c,r.type+' ・ '+r.確定度+'　編集',()=>edit(r.type,r));
+    el('p',c,describe(r));
+    if(r.シーン && state.nodes.some(n=>n.id===r.シーン))
+      action(c,'シーンへ',()=>{notebook.close();jumpToNode(r.シーン);});
+    if(r.type==='分岐') action(c,'複製',()=>edit('分岐',null,{...r,案名:r.案名+' のコピー',採否:'比較中',確定度:'検討中'}));
+    if(r.type==='未解決') action(c,r.状態==='解決済み'?'再開':'解決',()=>commit(()=>r.状態=r.状態==='解決済み'?'未解決':'解決済み'));
+    return c;
+  }
+  function grid(list){
+    const box=el('div',desk,null,'cards');
+    list.forEach(r=>card(box,r));
+    if(!list.length) el('p',box,'該当する記録はありません。');
+  }
+  function shift(parent,list,item,collection){
+    for(const d of [-1,1]){
+      const i=list.indexOf(item), j=i+d;
+      action(parent,d<0?'↑':'↓',()=>commit(()=>{
+        const a=collection.indexOf(item), b=collection.indexOf(list[j]);
+        [collection[a],collection[b]]=[collection[b],collection[a]];
+      })).disabled=!list[j];
+    }
+  }
+  function repaint(){
+    nav.replaceChildren();
+    for(const t of tabs) action(nav,t,()=>{tab=t;desk.scrollTop=0;repaint();},tab===t?'active':'');
+    desk.replaceChildren();
+    const people=rows('人物'), times=rows('時点'), events=rows('事件');
+    const valid=(list,id)=>list.find(r=>r.id===id)?.id||list[0]?.id||'';
+    who=valid(people,who); when=valid(times,when);
+    if(!events.some(r=>r.id===incident)) incident='';
+    const index=id=>times.findIndex(t=>t.id===id);
+    const chronological=list=>list.filter(r=>index(r.時点)>=0).sort((a,b)=>index(a.時点)-index(b.時点));
+    const past=list=>chronological(list).filter(r=>index(r.時点)<=index(when));
+    const actions=rows('行動');
+    const personal=chronological(actions.filter(r=>r.人物===who));
+    const beliefs=(event,subject)=>past(rows('認識').filter(r=>r.事件===event&&r.対象===subject));
+    const questions=rows('未解決').sort((a,b)=>'高中低'.indexOf(a.優先度)-'高中低'.indexOf(b.優先度));
+    const heading=text=>el('h3',desk,text);
+    const tools=el('div',desk,null,'tools');
+    const choosePerson=()=>picker(tools,'人物',who,'人物',v=>who=v);
+    const chooseTime=()=>picker(tools,'時点',when,'時点',v=>when=v);
+    const chooseEvent=()=>picker(tools,'事件',incident,'全事件',v=>incident=v);
+    const ordered=[...new Set([...(state.plotOrder||[]),...state.nodes.map(n=>n.id)])].filter(id=>state.nodes.some(n=>n.id===id));
+    if(tab==='集中'||tab==='真相と認識'){
+      if(tab==='集中') choosePerson();
+      chooseTime(); chooseEvent();
+      for(const type of ['人物','時点','事件']) add(tools,type,type==='事件'?{発生:when}:{});
+      if(!times.length || (!who&&tab==='集中')){
+        heading('まず人物と時点を登録しましょう');
+        el('p',desk,'時点は「8/7 夜」のように自由に入力できます。タイムラインの ↑ ↓ で作中の順番を調整できます。');
+        return;
+      }
+      const relevant=events.filter(r=>!incident||r.id===incident);
+      if(tab==='集中'){
+        const person=people.find(r=>r.id===who);
+        const matches=r=>!incident||r.事件===incident;
+        const relatedEvents=new Set([...past(personal),...past(rows('認識').filter(r=>r.対象===who))].map(r=>r.事件).filter(Boolean));
+        const recent=past(personal);
+        heading(person.名前+'　／　'+name('時点',when));
+        const panel=el('article',desk);
+        el('p',panel,'現在の目的　'+(recent.filter(r=>r.現在の目的).at(-1)?.現在の目的||person.現在の目的||'未設定')+'\n最終目的　'+(person.最終目的||'未設定'));
+        action(panel,'人物を編集',()=>edit('人物',person));
+        const prior=recent.filter(r=>r.時点!==when&&matches(r)).at(-1);
+        heading('直前と今の行動');
+        add(desk,'行動',{人物:who,時点:when,事件:incident});
+        grid(recent.filter(r=>matches(r)&&(r.時点===when||r.時点===prior?.時点)));
+        heading('この時点で知っていること');
+        add(desk,'認識',{対象:who,時点:when,事件:incident});
+        grid(relevant.map(r=>beliefs(r.id,who).at(-1)).filter(Boolean));
+        heading('未解決の疑問');
+        add(desk,'未解決',{人物:who,時点:when,事件:incident});
+        grid(questions.filter(r=>matches(r)&&r.状態!=='解決済み'&&(r.人物===who||(!r.人物&&(incident||relatedEvents.has(r.事件))))&&(!r.時点||index(r.時点)>=0&&index(r.時点)<=index(when))));
+      }else{
+        el('p',desk,'選んだ時点までの最新の認識を表示します。真相は作者用です。');
+        if(!relevant.length) heading('「＋ 事件」で真相を登録してください');
+        for(const event of relevant){
+          heading(event.事件名);
+          card(desk,event);
+          for(const [id,label] of options('対象')){
+            const history=beliefs(event.id,id), last=history.at(-1);
+            const line=el('article',desk);
+            el('b',line,label);
+            el('p',line,last?last.認識+'　／ '+name('時点',last.時点)+' ・ '+last.確定度:'未記録');
+            if(last?.時点!==when) add(line,'認識',{対象:id,事件:event.id,時点:when},'この時点で更新');
+            for(const r of history) action(line,name('時点',r.時点)+' を編集',()=>edit('認識',r));
+          }
+        }
+      }
+    }else if(tab==='タイムライン'){
+      add(tools,'人物');add(tools,'時点');add(tools,'行動',{時点:when,人物:who});
+      el('p',desk,'セルを押して行動を記録。同じ時点で場所が複数あると警告します。気分は −3（低）〜 +3（高）です。');
+      const table=el('table',el('div',desk,null,'scroll'));
+      const header=el('tr',table);
+      el('th',header,'作中の日時');
+      for(const p of people) action(el('th',header),p.名前,()=>edit('人物',p));
+      for(const t of times){
+        const row=el('tr',table), left=el('th',row);
+        action(left,t.日時,()=>edit('時点',t));
+        shift(left,times,t,state.records);
+        for(const p of people){
+          const cell=el('td',row);
+          const items=actions.filter(r=>r.人物===p.id&&r.時点===t.id);
+          if(new Set(items.map(r=>r.場所).filter(Boolean)).size>1) el('strong',cell,'⚠ 場所が重複','alert');
+          for(const r of items) action(cell,[r.行動,r.場所,r.偽名|| (r.外見上の人物&&name('人物',r.外見上の人物))].filter(Boolean).join(' ／ ')||'編集',()=>edit('行動',r));
+          add(cell,'行動',{人物:p.id,時点:t.id},'＋');
+        }
+      }
+    }else if(tab==='開示順'||tab==='進捗'){
+      action(tools,'本文順と伏線を編集',()=>{notebook.close();document.getElementById('plotBtn').click();});
+      if(tab==='開示順'){
+        add(tools,'事件');add(tools,'時点');
+        el('p',desk,'事件の発生時点と開示シーンを指定します。作中順はタイムラインで、本文順はプロットで変更できます。');
+        const table=el('table',el('div',desk,null,'scroll')),head=el('tr',table);
+        for(const k of ['発生順','事件','本文での開示']) el('th',head,k);
+        for(const e of events.slice().sort((a,b)=>(index(a.発生)+1||Infinity)-(index(b.発生)+1||Infinity))){
+          const row=el('tr',table);
+          el('td',row,name('時点',e.発生));
+          action(el('td',row),e.事件名,()=>edit('事件',e));
+          el('td',row,ordered.includes(e.シーン)?(ordered.indexOf(e.シーン)+1)+'　'+name('シーン',e.シーン):'未指定');
+        }
+        heading('本文の順番');
+        ordered.forEach((id,i)=>el('p',desk,(i+1)+'　'+name('シーン',id)+'　'+events.filter(e=>e.シーン===id).map(e=>e.事件名).join('、')));
+      }else{
+        const done=state.nodes.filter(n=>n.finished).length;
+        heading(state.nodes.reduce((a,n)=>a+Array.from(n.text||'').length,0)+' 字（シーン本文） ／ 完成 '+done+' / '+ordered.length+'　'+Math.round(100*done/(ordered.length||1))+'%');
+        for(const id of ordered){
+          const n=state.nodes.find(n=>n.id===id), row=el('article',desk);
+          action(row,n.finished?'✓ 完成':n.text?.trim()?'執筆中':'未執筆',()=>commit(()=>n.finished=!n.finished));
+          action(row,name('シーン',id)+'　'+Array.from(n.text||'').length+' 字',()=>{notebook.close();jumpToNode(id);});
+        }
+      }
+    }else if(tab==='感情'){
+      choosePerson();add(tools,'行動',{人物:who,時点:when});
+      const points=personal.filter(r=>r.気分);
+      el('p',desk,'行動に気分を記録すると、時点順に −3 から +3 の推移を表示します。');
+      if(points.length){
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        svg.setAttribute('viewBox','0 0 600 180');
+        desk.append(svg);
+        const path=points.map((r,i)=>[24+i*552/Math.max(1,points.length-1),90-Number(r.気分)*22]);
+        svg.innerHTML='<path d="M0 90H600" stroke="var(--line)"/><polyline fill="none" stroke="var(--star)" stroke-width="3"/>';
+        svg.lastChild.setAttribute('points',path.join(' '));
+        path.forEach(([x,y],i)=>{
+          const dot=document.createElementNS(svg.namespaceURI,'circle');
+          dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('r',6);dot.setAttribute('fill','var(--brass)');
+          dot.onclick=()=>edit('行動',points[i]);svg.append(dot);
+        });
+      }
+      grid(personal.filter(r=>r.感情||r.気分));
+    }else if(tab==='地図'){
+      add(tools,'地点');chooseTime();
+      el('p',desk,'模式図の好きな位置を押して地点を追加。時点の指定がない地点は常に表示します。');
+      const map=el('div',desk,null,'locations');
+      map.onclick=e=>edit('地点',null,{横位置:Math.round(e.offsetX/map.clientWidth*100),縦位置:Math.round(e.offsetY/map.clientHeight*100),時点:when});
+      const places=rows('地点').filter(r=>!r.時点||r.時点===when);
+      for(const r of places){
+        const pin=action(map,[r.地名,r.人物&&name('人物',r.人物),r.事件&&name('事件',r.事件)].filter(Boolean).join('・'),e=>{e.stopPropagation();edit('地点',r);});
+        pin.style.left=r.横位置+'%';pin.style.top=r.縦位置+'%';
+      }
+      grid(places);
+    }else if(tab==='検索・出力'){
+      const search=el('input',tools);search.placeholder='設定・シーン・メモを検索';search.value=query;
+      const report=()=>{
+        const text=[currentProject().name];
+        for(const type of Object.keys(fields)){
+          const list=rows(type);
+          if(list.length) text.push('【'+type+'】',...list.map(r=>r.確定度+'\n'+describe(r)));
+        }
+        text.push('【本文順】',...ordered.map(id=>describeNodeForAi(state.nodes.find(n=>n.id===id)).join('\n')));
+        text.push('【伏線】',...(state.threads||[]).map(t=>[t.name,t.stage,name('シーン',t.from),name('シーン',t.to)].join('　')));
+        text.push('【メモ】',...(state.ideas||[]).map(i=>i.text),...state.notes.map(n=>n.text));
+        return text.join('\n\n');
+      };
+      action(tools,'ChatGPT用に整理',()=>{
+        const out=el('textarea',desk);out.value=report();out.rows=14;out.focus();out.select();
+        action(desk,'全文コピー',async e=>{
+          out.select();
+          try{await navigator.clipboard.writeText(out.value);e.target.textContent='コピーしました';}
+          catch{out.focus();out.select();e.target.textContent='Ctrl+C でコピー';}
+        });
+      });
+      el('p',desk,'出力には作者用の真相を含み、没案を除きます。外部への送信は行いません。');
+      const result=el('div',desk);
+      search.oninput=()=>{
+        query=search.value;
+        result.replaceChildren();
+        if(!query.trim()) return;
+        const match=s=>s.toLowerCase().includes(query.trim().toLowerCase());
+        records().filter(r=>match(r.type+r.確定度+describe(r))).forEach(r=>card(result,r));
+        for(const n of state.nodes.filter(n=>match(JSON.stringify(n)))) action(result,'シーン　'+name('シーン',n.id),()=>{notebook.close();jumpToNode(n.id);});
+        for(const n of [...state.notes,...state.ideas,...(state.threads||[])].filter(n=>match(JSON.stringify(n)))) el('p',result,n.name||n.text||JSON.stringify(n));
+        if(!result.childElementCount) el('p',result,'一致する記録はありません。');
+      };
+      search.oninput();
+    }else if(tab==='履歴'){
+      action(tools,'今の作品を保存',()=>downloadJson(safeFileName(currentProject().name)+'.json',state));
+      el('p',desk,'このブラウザ内に直近の保存履歴を最大20件残します。復元前に現在の作品を書き出してください。');
+      const list=el('div',desk);
+      const id=activeProjectId;
+      versions(id).then(entries=>{
+        for(const entry of entries.reverse()){
+          action(list,new Date(entry.time).toLocaleString('ja-JP')+'　復元',()=>{
+            if(id!==activeProjectId||!confirm('この時点のシーンと資料を復元しますか？')) return;
+            pushHistory();state=structuredClone(entry.graph);
+            selectedIds.clear();render();renderTokenList();applyViewport();save();flushSave();repaint();
+          });
+        }
+        if(!entries.length) el('p',list,'履歴はまだありません。');
+      }).catch(()=>el('p',list,'履歴を利用できません。ファイルに保存してください。'));
+    }else if(tab==='没案'){
+      el('p',desk,'確定度や採否を変更すると元の一覧に戻せます。');
+      grid(records().filter(archived));
+    }else if(tab==='相関図'){
+      add(tools,'関係');add(tools,'人物');
+      for(const p of people){
+        heading(p.名前);
+        for(const r of rows('関係').filter(r=>r.人物===p.id)){
+          action(desk,p.名前+'　── '+r.関係+' →　'+name('人物',r.相手),()=>edit('関係',r));
+        }
+      }
+    }else{
+      add(tools,tab);
+      if(tab==='未解決'){
+        action(tools,openOnly?'解決済みも表示':'未解決のみ',()=>{openOnly=!openOnly;repaint();});
+        chooseEvent();
+        grid(questions.filter(r=>(!openOnly||r.状態!=='解決済み')&&(!incident||r.事件===incident)));
+      }else grid(rows(tab));
+    }
+  }
+
+  document.getElementById('notebookBtn').onclick=()=>{
+    tab='集中';who=when=incident=query='';openOnly=true;
+    repaint();notebook.showModal();
+  };
+  notebook.querySelector('button').onclick=()=>notebook.close();
+
+  // Separate, bounded per-project snapshots. Never include history in exports.
+  let archiveDB;
+  async function versions(project,graph){
+    archiveDB ||= new Promise((resolve,reject)=>{
+      const req=indexedDB.open('hoshizu-versions',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('projects');
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+    });
+    const db=await archiveDB;
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('projects',graph===undefined?'readonly':'readwrite');
+      const store=tx.objectStore('projects');
+      const req=store.get(project);
+      let entries;
+      req.onsuccess=()=>{
+        entries=req.result||[];
+        if(graph===null){store.delete(project);return;}
+        if(graph){
+          entries.push({time:Date.now(),graph});
+          store.put(entries.slice(-20),project);
+        }
+      };
+      tx.oncomplete=()=>resolve(entries);
+      tx.onabort=()=>reject(tx.error);
+    });
+  }
+
   function plotData(graph){
     return {
+      records: Array.isArray(graph.records) ? graph.records.filter(r=>r && typeof r.id==='string' && Object.hasOwn(fields,r.type)) : [],
       plotOrder: Array.isArray(graph.plotOrder) ? graph.plotOrder : [],
       threads: Array.isArray(graph.threads) ? graph.threads.filter(t=>t && typeof t.name==='string') : []
     };
@@ -4125,7 +4584,7 @@
     }
     sceneSelect(setupScene, setupScene.value, '仕込みを選択');
     sceneSelect(payoffScene, payoffScene.value, '回収は未定');
-    threadForm.querySelector('button').disabled = !order.length;
+
     outline.replaceChildren();
     if(!order.length) outline.textContent = 'マップで「＋ シーン」を押して、物語を始めましょう。';
     order.forEach((id,i)=>{
@@ -4151,13 +4610,16 @@
     let pending = 0;
     threads.forEach((thread,i)=>{
       const {from,to,name} = thread;
-      const warning = !nodes.has(from) ? '仕込みなし' : !nodes.has(to) ? '未回収'
-        : position.get(to)<position.get(from) ? '順序逆転' : '';
+      const stage = thread.stage || (!from?'未設置':'設置済み');
+      const warning = !nodes.has(from) ? (from?'仕込み先なし':'未設置')
+        : nodes.has(to) && position.get(to)<position.get(from) ? '順序逆転'
+        : stage==='意図的に未回収' ? ''
+        : !nodes.has(to) ? '未回収' : stage!=='回収済み' ? stage : '';
       if(warning) pending++;
       else if(pendingOnly.checked) return;
       const card = document.createElement('article');
       const status = document.createElement('strong');
-      status.textContent = warning || '回収設定済み';
+      status.textContent = warning || stage;
       if(warning) status.className = 'warning';
       const remove = plotButton('削除', ()=>{
         if(confirm('伏線「'+thread.name+'」を削除しますか？')) changePlot(()=>{
@@ -4174,12 +4636,22 @@
         save();
       };
       card.append(remove,status,input);
+      const stageLabel=el('label',card,'状態');
+      const stageInput=el('select',stageLabel);
+      for(const value of ['未設置','設置済み','回収済み','意図的に未回収','回収方法未定']) stageInput.add(new Option(value,value));
+      stageInput.value=stage;
+      stageInput.onchange=()=>changePlot(()=>{thread.stage=stageInput.value;});
       for(const [key,caption] of [['from','仕込み'],['to','回収']]){
         const field = document.createElement('label');
         field.textContent = caption;
         const select = document.createElement('select');
         sceneSelect(select, thread[key], thread[key]?'削除されたシーン':'未定');
-        select.onchange = ()=>changePlot(()=>{ thread[key] = select.value; });
+        select.onchange = ()=>changePlot(()=>{
+          thread[key] = select.value;
+          if(key==='from' && !thread.from) thread.stage='未設置';
+          else if(key==='from' && stage==='未設置') thread.stage='設置済み';
+          if(key==='to' && !thread.to && stage==='回収済み') thread.stage='設置済み';
+        });
         field.append(select);
         card.append(field);
       }
@@ -4192,8 +4664,8 @@
   threadForm.onsubmit = e=>{
     e.preventDefault();
     const name = threadName.value.trim();
-    if(!name || !setupScene.value) return;
-    const item = {name, from:setupScene.value, to:payoffScene.value};
+    if(!name) return;
+    const item = {name, from:setupScene.value, to:payoffScene.value, stage:setupScene.value?'設置済み':'未設置'};
     threadName.value = payoffScene.value = '';
     pendingOnly.checked = false;
     changePlot(()=>{ state.threads = [item, ...plotData(state).threads]; });
@@ -4238,7 +4710,7 @@
     detailsPanel.classList.remove('open');
     showConfirm('すべてのシーン・付箋・中継点・繋がりを削除します。よろしいですか？', ()=>{
       pushHistory();
-      state = { nodes: [], links: [], notes: [], relays: [], tokens: state.tokens, currentNodeId: null };
+      state = { ...state, nodes: [], links: [], notes: [], relays: [], plotOrder: [], currentNodeId: null };
       selectedIds.clear();
       render();
       save();
@@ -4646,7 +5118,7 @@
   document.getElementById('undoBtn').addEventListener('click', undo);
   document.getElementById('redoBtn').addEventListener('click', redo);
   window.addEventListener('keydown', (e)=>{
-    if(plot.open || guide.open || e.target.matches?.('input,textarea,select')) return;
+    if(notebook.open || recordEditor.open || plot.open || guide.open || e.target.matches?.('input,textarea,select')) return;
     if((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z'){
       if(document.activeElement && document.activeElement.isContentEditable) return;
       e.preventDefault(); undo();
