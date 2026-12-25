@@ -1,6 +1,14 @@
 # 星図
 
-## Windows 10・11 で開く
+## Windows 版を自動更新に切り替える
+
+1. 旧版で「詳細」→「全て書き出し」→「ファイルに保存」を選び、作品をバックアップしてから星図を閉じます。
+2. [最新版の ZIP](https://github.com/raid-arch/starchart-app/archive/refs/heads/main.zip) を展開し、中の「星図.cmd」と「index.html」を**これまで使っていたフォルダー**にコピーして置き換えます。自分で変更したファイルは先に別の場所に保存してください。
+3. いつもの「星図.cmd」またはそのショートカットから起動します。「詳細」で更新結果を確認できます。index.html を直接開くと自動更新されません。
+
+以降は起動時に Windows PowerShell で GitHub の main からアプリ本体（index.html）を取得し、取得に失敗した場合は GitHub Pages に接続します。更新確認で作品の内容を送ることはありません。ファイルに違いがあれば直前の版を index.html.previous に残して入れ替えます。通信できない場合は手元の版を開きます。起動ファイル自体やアイコンは更新対象外です。Git 管理中のフォルダーでは更新をスキップします。
+
+## Windows 10・11 で初めて開く
 
 1. [星図をダウンロード](https://github.com/raid-arch/starchart-app/archive/refs/heads/main.zip)します。
 2. ダウンロードした ZIP を右クリックし「すべて展開」でドキュメントなどに展開します。

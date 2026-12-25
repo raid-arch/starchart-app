@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+<meta name="application-name" content="星図" data-format="hoshizu-desktop-v1">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>星図 — 物語のプロットと伏線管理</title>
@@ -959,6 +960,7 @@
       <div class="details-inner">
         <div class="details-section">
           <h3>表示と操作</h3>
+          <p id="updateStatus" style="font-size:14px;color:var(--ink-dim)" hidden></p>
           <label>シーンの文字サイズ <select id="fontScale"><option value="14">小</option><option value="16" selected>標準</option><option value="18">大</option><option value="20">特大</option></select></label>
           <button id="helpBtn">操作ガイド</button>
         </div>
@@ -1378,6 +1380,7 @@
 
   function switchProject(id){
     if(id === activeProjectId) return;
+    flushSave();
     activeProjectId = id;
     localStorage.setItem(ACTIVE_PROJECT_KEY, id);
     state = loadGraphFor(id);
@@ -1886,15 +1889,23 @@
   let saveTimer = null;
   function save(){
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(()=>{
-      try{
-        localStorage.setItem(graphKey(activeProjectId), JSON.stringify(state));
-        const p = currentProject();
-        if(p){ p.updatedAt = Date.now(); saveProjectsList(); }
-        setStatus('保存済み');
-      }catch(e){ setStatus('保存に失敗'); }
-    }, 300);
+    saveTimer = setTimeout(flushSave, 300);
   }
+  function flushSave(){
+    if(saveTimer === null) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    try{
+      localStorage.setItem(graphKey(activeProjectId), JSON.stringify(state));
+      const p = currentProject();
+      if(p){ p.updatedAt = Date.now(); saveProjectsList(); }
+      setStatus('保存済み');
+    }catch(e){ setStatus('保存に失敗'); }
+  }
+  window.addEventListener('pagehide', ()=>{
+    if(document.activeElement?.isContentEditable) document.activeElement.blur();
+    flushSave();
+  });
 
   function pushHistory(){
     history.push(JSON.parse(JSON.stringify(state)));
@@ -4655,26 +4666,19 @@
   });
   window.addEventListener('appinstalled', ()=>{ installButton.hidden = true; });
 
-  if(location.protocol !== 'file:' && 'serviceWorker' in navigator){
-    window.addEventListener('load', ()=>{
-      navigator.serviceWorker.register('./sw.js').then((reg) => {
-        // re-check for a new version whenever the app is brought back to the
-        // foreground (opened from the home screen, switched back to, etc.)
-        document.addEventListener('visibilitychange', () => {
-          if(document.visibilityState === 'visible') reg.update();
-        });
-      }).catch(()=>{});
-    });
-
-    // once a new service worker takes over, the page it's controlling is
-    // still running old code -- reload once, automatically, so a fresh
-    // deploy shows up without the user needing to manually refresh twice
-    // The first install already has the latest page. Keep edits in progress.
-    let swRefreshed = !navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if(swRefreshed) return;
-      swRefreshed = true;
-      window.location.reload();
+  const updateStatus = document.getElementById('updateStatus');
+  if(location.protocol === 'file:'){
+    const result = new URLSearchParams(location.hash.slice(1)).get('update');
+    updateStatus.hidden = false;
+    updateStatus.textContent = result === 'updated' ? '最新版に更新しました。'
+      : result === 'current' ? '最新版です。'
+      : result === 'offline' ? '更新を確認できませんでした。保存済みの版で起動しました。'
+      : '自動更新には「星図.cmd」から起動してください。';
+  }else if('serviceWorker' in navigator){
+    // Never interrupt an active editor. Navigation loads the latest available HTML.
+    navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).catch(()=>{
+      updateStatus.hidden = false;
+      updateStatus.textContent = 'オフライン起動の準備ができませんでした。';
     });
   }
 </script>
