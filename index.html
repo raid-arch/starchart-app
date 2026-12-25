@@ -4235,6 +4235,81 @@
       label, value:person[label], focus:defaultFocus(label)
     }));
   }
+  // Profile files can also be read by older versions as an empty map with people.
+  // In this version, never route them through the project replacement path.
+  const profileFormat='hoshizu-profiles-v1';
+  function importProfiles(data){
+    if(data?.format!==profileFormat || !Array.isArray(data.records) || !data.records.length){
+      throw new Error('星図の人物JSONを選択してください。');
+    }
+    const existing=new Map(rows('人物').map(p=>[p.名前,p]));
+    const seen=new Set();
+    const added=[], changed=[];
+    for(const person of data.records){
+      const name=typeof person?.名前==='string' && person.名前.trim();
+      if(!name || person.type!=='人物' || seen.has(name) || !Array.isArray(person.profile)){
+        throw new Error('人物名の重複やプロフィールの形式を確認してください。');
+      }
+      seen.add(name);
+      const old=existing.get(name);
+      const profile=old ? profileOf(old).map(f=>({...f})) : [];
+      const labels=new Set(['名前','確定度']);
+      let modified=false;
+      for(const field of person.profile){
+        const label=typeof field?.label==='string' && field.label.trim();
+        if(!label || labels.has(label) || typeof field.value!=='string'){
+          throw new Error(name+' の項目名と内容を確認してください。');
+        }
+        labels.add(label);
+        const current=profile.find(f=>f.label===label);
+        if(!current){
+          profile.push({label,value:field.value,focus:field.focus===true});
+          modified=true;
+        }else if(!current.value.trim() && field.value.trim()){
+          current.value=field.value;
+          modified=true;
+        }
+      }
+      if(!old){
+        added.push({id:uid(),type:'人物',名前:name,profile,
+          確定度:certainty.includes(person.確定度)?person.確定度:'検討中'});
+      }else if(modified) changed.push({old,profile});
+    }
+    if(!added.length && !changed.length){
+      alert('追加できる人物や項目はありません。記入済みの内容はそのままです。');
+      return false;
+    }
+    const summary=[];
+    if(added.length) summary.push('新規追加　'+added.map(p=>p.名前).join('、'));
+    if(changed.length) summary.push('空欄・不足項目を補完　'+changed.map(p=>p.old.名前).join('、'));
+    if(!confirm(summary.join('\n')+'\n\n記入済みの内容とシーンは残ります。取り込みますか？')) return false;
+    pushHistory();
+    state.records ||= [];
+    for(const {old,profile} of changed) old.profile=profile;
+    state.records.push(...added);
+    save();
+    flushSave();
+    if(notebook.open) repaint();
+    return true;
+  }
+  function profileImportButton(tools){
+    const input=el('input',tools);
+    input.type='file';
+    input.accept='application/json,.json';
+    input.style.display='none';
+    action(tools,'人物JSONを追加',()=>input.click());
+    input.onchange=async ()=>{
+      const file=input.files[0];
+      if(!file) return;
+      input.value='';
+      try{
+        const text=await file.text();
+        if(input.isConnected && notebook.open) importProfiles(JSON.parse(text));
+      }catch(error){
+        alert(error instanceof SyntaxError?'JSONの形式を確認してください。':error.message);
+      }
+    };
+  }
   function profileEditor(form,person){
     const list=el('div',form);
     const actions=el('div',form,null,'profile-actions');
@@ -4650,6 +4725,7 @@
       }
     }else{
       add(tools,tab);
+      if(tab==='人物') profileImportButton(tools);
       if(tab==='未解決'){
         action(tools,openOnly?'解決済みも表示':'未解決のみ',()=>{openOnly=!openOnly;repaint();});
         chooseEvent();
@@ -5049,7 +5125,7 @@
     overlay.innerHTML = `
       <div class="modal-box wide">
         <p>書き出したJSONファイルを選ぶか、テキストを貼り付けてください。</p>
-        <div class="hint">現在の内容は上書きされます（読み込み後も「元に戻す」で復元できます）。</div>
+        <div class="hint">作品JSONは現在の内容を上書きします。人物専用JSONは人物だけを追加します。</div>
         <input type="file" accept="application/json,.json" data-role="file" style="margin-bottom:10px;" />
         <textarea placeholder='{"nodes": [...], "links": [...]}' spellcheck="false"></textarea>
         <div class="modal-actions">
@@ -5073,6 +5149,10 @@
     overlay.querySelector('[data-role="load"]').addEventListener('click', ()=>{
       try{
         const parsed = JSON.parse(ta.value);
+        if(parsed?.format===profileFormat){
+          if(importProfiles(parsed)) close();
+          return;
+        }
         if(!Array.isArray(parsed.nodes) || !Array.isArray(parsed.links)) throw new Error('bad shape');
         pushHistory();
         state = {
