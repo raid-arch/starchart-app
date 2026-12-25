@@ -979,7 +979,7 @@
     border-radius:12px;background:var(--void);overscroll-behavior:contain;scroll-padding:68px 20px 32px 128px;
   }
   .flow-grid{
-    --time-col:104px;--card:180px;--gutter:16px;
+    --time-col:104px;--card:180px;--gutter:16px;box-sizing:content-box;
     position:relative;display:grid;width:max-content;
     grid-template-columns:var(--time-col) repeat(var(--people),max-content);
     grid-auto-rows:auto;
@@ -1010,6 +1010,7 @@
   #notebook .flow-node button:hover{background:#ffffff0a;}
   #notebook .flow-node .flow-entry{flex:1;display:block;width:100%;text-align:left;padding:9px 11px;font-size:15px;line-height:1.55;}
   #notebook .flow-entry:focus{outline-offset:-3px;}
+  #notebook .flow-entry:focus:not(:focus-visible){outline:none;}
   .flow-entry span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
   .flow-entry small{display:block;margin-top:5px;color:var(--star);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
   .flow-node .mini-tools{display:flex;align-items:center;border-top:1px solid var(--line);}
@@ -1032,10 +1033,28 @@
   }
   #notebook .flow-node .thread-tag.inferred{border-top-style:dashed;color:#d4c099;}
   #notebook .flow-node .thread-tag:hover{background:#b8944f28;}
+  .flow-grip{
+    display:flex;align-items:center;gap:5px;min-width:0;flex:1;padding:3px 8px;
+    font-size:12px;line-height:20px;color:var(--ink-dim);cursor:grab;touch-action:none;
+  }
+  .flow-grip::before{content:'⠿';font-size:16px;color:var(--star);}
+  .flow-grip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .flow-head{display:flex;align-items:center;background:#0a142655;user-select:none;}
+  #notebook .flow-head button{padding:0 7px;line-height:24px;font-size:16px;color:var(--brass);}
+  #notebook .flow-node:not(.moved) .flow-head button{display:none;}
+  .flow-node.moved{z-index:3;border-color:var(--brass);}
+  .flow-node.moved .flow-grip{color:var(--brass);}
+  #notebook .flow-entry{cursor:grab;user-select:none;}
+  .flow-grid .flow-node.moving{z-index:5;box-shadow:0 8px 25px #0007;outline:2px solid var(--brass);}
+  #notebook .flow-node.moving *{cursor:grabbing;}
+  #notebook .flow-key .flow-reset{margin:0 0 0 auto;font-size:13px;padding:4px 8px;}
+  #notebook .flow-reset:disabled{opacity:.5;cursor:default;}
   #recordEditor p{overflow-wrap:anywhere;}
   @media(max-width:750px){
     .flow-grid{--time-col:80px;--card:174px;--gutter:16px;}
     .flow-window{scroll-padding-left:86px;}
+    .flow-key{gap:4px 10px;}
+    .flow-key .drag-tip{display:none;}
     #notebook .person button{font-size:13px;}
     #notebook main:has(.flow-window) .tools{gap:3px;}
     #notebook main:has(.flow-window) .tools button{padding:7px;font-size:13px;}
@@ -4601,6 +4620,7 @@
         if(unlink) state.timelineLinks=remaining;
         if(old){
           if(type==='人物') for(const key of profilePresets) delete old[key];
+          if(type==='行動'&&(old.時点!==r.時点||old.人物!==r.人物)) delete old.diagramOffset;
           Object.assign(old,r);
         }else state.records.push(r);
         if(type==='人物') who=r.id;
@@ -4640,11 +4660,11 @@
   }
   // The timeline diagram is a view of notebook records, independent of the scene map.
   let diagramMode=true, showMatches=true;
-  let diagramObserver;
+  let disposeDiagram;
   try{ diagramMode=localStorage.getItem('hoshizu-timeline-view')!=='table'; }catch{}
   function stopDiagram(){
-    diagramObserver?.disconnect();
-    diagramObserver=null;
+    disposeDiagram?.();
+    disposeDiagram=null;
   }
   notebook.addEventListener('close',stopDiagram);
 
@@ -4764,16 +4784,164 @@
   }
 
 
-  function drawDiagram(grid,nodes,sequence,crossings){
-    const svg=grid.querySelector('svg');
-    const origin=grid.getBoundingClientRect();
-    const rects=new Map();
-    for(const [id,card] of nodes){
-      const rect=card.getBoundingClientRect();
-      const x=rect.left-origin.left, y=rect.top-origin.top;
-      rects.set(id,{x,y,right:x+rect.width,bottom:y+rect.height,
-        cx:x+rect.width/2,cy:y+rect.height/2});
+  // Keep displacement relative to the automatic grid cell, even after a row reorder.
+  function enableDiagramDrag(board,actions,nodes,guide,sequence,crossings){
+    const pane=board.parentElement;
+    const corner=board.querySelector('.corner');
+    const moved=new Map();
+    for(const r of actions){
+      const d=r.diagramOffset;
+      if(Number.isFinite(d?.x)&&Number.isFinite(d?.y)) moved.set(r.id,d);
     }
+    const reset=action(guide,'自動配置に戻す',()=>{
+      if(!confirm('表示中のノードをすべて元の位置に戻しますか？')) return;
+      commit(()=>{for(const r of actions) delete r.diagramOffset;});
+    },'flow-reset');
+    let drag=null, frame=0, suppressClick=false;
+    function draw(){
+      if(!board.offsetWidth) return;
+      const left=corner.offsetWidth+4, top=corner.offsetHeight+4;
+      const rects=new Map();
+      let right=0, bottom=0;
+      for(const [id,card] of nodes){
+        const offset=drag?.id===id?drag.offset:moved.get(id);
+        const x0=card.offsetLeft, y0=card.offsetTop;
+        const x=Math.max(left,x0+(offset?.x||0)), y=Math.max(top,y0+(offset?.y||0));
+        const w=card.offsetWidth, h=card.offsetHeight;
+        rects.set(id,{x,y,x0,y0,right:x+w,bottom:y+h,cx:x+w/2,cy:y+h/2,moved:!!offset});
+        right=Math.max(right,x+w);
+        bottom=Math.max(bottom,y+h);
+      }
+      // Include overflow in the scrollable board and SVG, without expanding grid tracks.
+      const last=board.lastElementChild;
+      const extraX=right-last.offsetLeft-last.offsetWidth;
+      const extraY=bottom-last.offsetTop-last.offsetHeight;
+      board.style.paddingRight=extraX>0?extraX+28+'px':'';
+      board.style.paddingBottom=extraY>0?extraY+28+'px':'';
+      for(const [id,rect] of rects){
+        const card=nodes.get(id);
+        card.classList.toggle('moved',rect.moved);
+        card.style.transform=rect.moved?'translate('+(rect.x-rect.x0)+'px,'+(rect.y-rect.y0)+'px)':'';
+      }
+      reset.disabled=!moved.size;
+      drawDiagram(board,rects,sequence,crossings);
+      return rects;
+    }
+    function position(){
+      const {clientX,clientY,startX,startY,baseX,baseY,minX,minY}=drag;
+      drag.offset={
+        x:Math.round(Math.max(minX,baseX+clientX+pane.scrollLeft-startX)),
+        y:Math.round(Math.max(minY,baseY+clientY+pane.scrollTop-startY))
+      };
+      draw();
+    }
+    function follow(){
+      frame=0;
+      const box=pane.getBoundingClientRect();
+      const speed=(n,min,max)=>n<min+20?-8:n>max-20?8:0;
+      const x=speed(drag.clientX,box.left+corner.offsetWidth,box.right);
+      const y=speed(drag.clientY,box.top+corner.offsetHeight,box.bottom);
+      pane.scrollBy(x,y);
+      position();
+      if((x>0&&pane.scrollLeft+pane.clientWidth<pane.scrollWidth)||(x<0&&pane.scrollLeft>0)||
+         (y>0&&pane.scrollTop+pane.clientHeight<pane.scrollHeight)||(y<0&&pane.scrollTop>0)){
+        frame=requestAnimationFrame(follow);
+      }
+    }
+    // Suppress the click after a drag, even if Escape cancelled it before release.
+    board.addEventListener('click',e=>{
+      if(suppressClick&&e.detail){e.preventDefault();e.stopPropagation();}
+    },true);
+    board.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0||drag) return;
+      suppressClick=false;
+      const target=e.target.closest('.flow-grip,.flow-entry');
+      if(!target||e.pointerType==='touch'&&!target.matches('.flow-grip')) return;
+      const card=target.closest('.flow-node');
+      const id=card.querySelector('.flow-entry').dataset.actionId;
+      const rect=draw().get(id);
+      drag={id,card,pointer:e.pointerId,startX:e.clientX+pane.scrollLeft,startY:e.clientY+pane.scrollTop,
+        clientX:e.clientX,clientY:e.clientY,baseX:rect.x-rect.x0,baseY:rect.y-rect.y0,
+        minX:corner.offsetWidth+4-rect.x0,minY:corner.offsetHeight+4-rect.y0,offset:moved.get(id)};
+      target.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    };
+    board.onpointermove=e=>{
+      if(drag?.pointer!==e.pointerId) return;
+      if(!drag.active){
+        if(Math.hypot(e.clientX-drag.clientX,e.clientY-drag.clientY)<5) return;
+        drag.active=true;
+        drag.card.classList.add('moving');
+      }
+      drag.clientX=e.clientX;
+      drag.clientY=e.clientY;
+      if(!frame) frame=requestAnimationFrame(follow);
+    };
+    function finish(savePosition){
+      if(!drag) return;
+      cancelAnimationFrame(frame);
+      frame=0;
+      if(savePosition&&drag.active) position();
+      const {active,id,card,offset}=drag;
+      drag=null;
+      card.classList.remove('moving');
+      if(!active) return;
+      suppressClick=true;
+      if(savePosition){
+        const r=actions.find(r=>r.id===id);
+        pushHistory();
+        if(offset.x||offset.y){
+          moved.set(id,offset);
+          r.diagramOffset=offset;
+        }else{
+          moved.delete(id);
+          delete r.diagramOffset;
+        }
+        save();
+        flushSave();
+      }
+      draw();
+    }
+    board.onpointerup=e=>{if(drag?.pointer===e.pointerId) finish(true);};
+    board.onlostpointercapture=board.onpointercancel=e=>{if(drag?.pointer===e.pointerId) finish(false);};
+    const cancel=()=>finish(false);
+    const escape=e=>{if(drag){e.preventDefault();cancel();}};
+    notebook.addEventListener('cancel',escape);
+    window.addEventListener('blur',cancel);
+    const observer=new ResizeObserver(draw);
+    observer.observe(board);
+    for(const card of nodes.values()) observer.observe(card);
+    draw();
+    return ()=>{
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      notebook.removeEventListener('cancel',escape);
+      window.removeEventListener('blur',cancel);
+    };
+  }
+
+  // After a free move, connect the facing edges, including reversed directions.
+  function freePath(a,b,arrow){
+    const dx=b.cx-a.cx, dy=b.cy-a.cy;
+    const gapY=Math.max(b.y-a.bottom,a.y-b.bottom);
+    const gapX=Math.max(b.x-a.right,a.x-b.right);
+    const vertical=arrow?gapY>=12||gapX<0&&gapY>=gapX:gapX<8&&gapY>gapX;
+    const sign=(vertical?dy:dx)>=0?1:-1;
+    let path;
+    if(vertical){
+      const y1=sign>0?a.bottom:a.y, y2=sign>0?b.y:b.bottom, mid=(y1+y2)/2;
+      path=`M${a.cx} ${y1} C${a.cx} ${mid},${b.cx} ${mid},${b.cx} ${y2}`;
+      if(arrow) path+=` m-5 ${-8*sign} l5 ${7*sign} 5 ${-7*sign}`;
+    }else{
+      const x1=sign>0?a.right:a.x, x2=sign>0?b.x:b.right, mid=(x1+x2)/2;
+      path=`M${x1} ${a.cy} C${mid} ${a.cy},${mid} ${b.cy},${x2} ${b.cy}`;
+      if(arrow) path+=` m${-8*sign} -5 l${7*sign} 5 ${-7*sign} 5`;
+    }
+    return path;
+  }
+
+  function drawDiagram(grid,rects,sequence,crossings){
+    const svg=grid.querySelector('svg');
     const frag=document.createDocumentFragment();
     function line(cls,d){
       const path=document.createElementNS(svg.namespaceURI,'path');
@@ -4783,11 +4951,19 @@
     }
     for(const [start,end] of sequence){
       const a=rects.get(start), b=rects.get(end);
+      if(a.moved||b.moved){
+        line('sequence',freePath(a,b,true));
+        continue;
+      }
       const mid=(a.bottom+b.y)/2;
       line('sequence',`M${a.cx} ${a.bottom} C${a.cx} ${mid},${b.cx} ${mid},${b.cx} ${b.y} m-5 -8 l5 7 5 -7`);
     }
     for(const {from,to,kind,adjacent} of crossings){
       const a=rects.get(from), b=rects.get(to);
+      if(a.moved||b.moved){
+        line('cross '+kind,freePath(a,b,false));
+        continue;
+      }
       const y=a.bottom+10;
       line('cross '+kind,adjacent
         ? `M${a.right} ${a.cy} H${b.x}`
@@ -4841,6 +5017,13 @@
           for(const before of previous.get(p.id)||[]) sequence.push([before.id,r.id]);
           const card=el('div',cell,null,'flow-node');
           nodes.set(r.id,card);
+          const head=el('div',card,null,'flow-head');
+          const grip=el('div',head,null,'flow-grip');
+          el('span',grip,p.名前+' ／ '+t.日時);
+          grip.title=p.名前+' ／ '+t.日時+'　ドラッグで移動';
+          const restore=action(head,'↺',()=>commit(()=>{delete r.diagramOffset;}));
+          restore.title='このノードを元の位置に戻す';
+          restore.setAttribute('aria-label',restore.title);
           const body=action(card,'',()=>edit('行動',r),'flow-entry');
           body.dataset.actionId=r.id;
           body.title=p.名前+' ／ '+t.日時+'　'+(r.行動||'行動を編集');
@@ -4858,10 +5041,8 @@
       }
     }
     const crossings=slotLinks(slots,nodes,names,guide);
-    const draw=()=>drawDiagram(board,nodes,sequence,crossings);
-    diagramObserver=new ResizeObserver(draw);
-    diagramObserver.observe(board);
-    for(const card of nodes.values()) diagramObserver.observe(card);
+    el('span',guide,'⠿ ドラッグで移動','drag-tip');
+    disposeDiagram=enableDiagramDrag(board,slots.flat(),nodes,guide,sequence,crossings);
     if(scroll){pane.scrollLeft=scroll.left;pane.scrollTop=scroll.top;}
   }
 
