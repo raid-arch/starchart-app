@@ -867,6 +867,21 @@
     #plot{padding:0 12px 16px;}
   }
   @media(max-height:500px){.sky{display:none;}.empty-hint p{margin-bottom:6px;}}
+  #projectMode{
+    flex:none;max-width:154px;font:inherit;font-size:14px;font-weight:600;
+    border:1px solid var(--line);border-radius:8px;color:var(--star);
+    background:var(--panel-2);padding:8px;cursor:pointer;color-scheme:dark;
+  }
+  body:not(.cthulhu) :is(#tokensBtn,#tokensPanel,#ruleSettings,.info-tool[data-kind="dice"],.clue-condition){display:none;}
+  body.cthulhu{--panel:#102727;--panel-2:#183635;--line:#335854;--star:#9ee2ca;}
+  .cthulhu header{background:#0d2022;}
+  .cthulhu .canvas-wrap{background:radial-gradient(ellipse at 50% 30%,#173a38,transparent 72%),#071316;}
+  .cthulhu #plotBtn,.cthulhu .node-text{background:transparent;}
+  .cthulhu #projectMode{border-color:#62998b;}
+  @media(max-width:980px){
+    #projectMode{font-size:13px;padding:8px 3px;}
+    .cthulhu #projectMode{max-width:124px;}
+  }
 </style>
 </head>
 <body>
@@ -895,6 +910,7 @@
 <dialog id="guide" aria-label="操作ガイド">
   <form method="dialog"><button>閉じる</button></form>
   <h2>操作ガイド</h2>
+  <p>上部のモードを切り替えると、作品ごとに表示を変更できます。クトゥルフモードでは「駒」と「詳細」の判定情報・ルール版を使えます。通常モードに戻してもデータは残ります。</p>
   <p>「プロットと伏線」でシーンを並べ替え、仕込みと回収先を指定できます。右下の倍率を押すと等倍に戻ります。</p>
     「＋ シーン」でシーンを作成。<br>
     ノード右端の <b>○</b> をドラッグ（スマホは指で）して別のシーンへ繋げると線で結ばれます。<br>
@@ -931,6 +947,10 @@
     <div class="toolbar-scroll" id="toolbarScroll">
       <button class="primary" id="addBtn">＋ シーン</button>
       <button id="plotBtn">プロットと伏線</button>
+      <select id="projectMode" aria-label="プロジェクトのモード" title="この作品のモードを切り替えます。切り替えてもデータは残ります。">
+        <option value="normal">通常モード</option>
+        <option value="cthulhu">クトゥルフモード</option>
+      </select>
       <button id="addNoteBtn">＋ 付箋</button>
       <button id="nodeSearchBtn" title="シーンをタイトル・本文・手がかりから検索してジャンプ">検索</button>
       <button id="undoBtn" title="元に戻す">↺</button>
@@ -972,7 +992,7 @@
       <button id="copyForClaudeBtn" title="シナリオ全体、または選択したノードをClaudeに相談しやすい形でコピー">📋 Claude用にコピー</button>
       <button id="installApp" hidden>アプリをインストール</button>
         </div>
-        <div class="details-section">
+        <div class="details-section" id="ruleSettings">
           <h3>ルール版（このプロジェクト）</h3>
           <div class="edition-tabs" id="editionTabs">
             <button data-edition="6th">6版</button>
@@ -1034,8 +1054,8 @@
       <g color="#ffe2a0"><use href="#spark" transform="translate(220 77) scale(2.2)"/><use href="#spark" x="115" y="62"/><use href="#spark" x="323" y="91"/></g>
       <g fill="#bbd6ff"><circle cx="39" cy="95" r="3"/><circle cx="163" cy="106" r="4"/><circle cx="266" cy="32" r="4"/><circle cx="277" cy="117" r="3"/><circle cx="400" cy="70" r="2"/></g>
     </svg>
-    <h2>物語の星をつなぐ</h2>
-    <p>シーンを並べて、物語の流れと伏線を描きましょう。</p>
+    <h2 id="welcomeTitle">物語の星をつなぐ</h2>
+    <p id="welcomeText">シーンを並べて、物語の流れと伏線を描きましょう。</p>
     <button class="primary" id="beginScene">＋　最初のシーンを作る</button>
     <button id="showGuide">操作ガイド</button>
   </div>
@@ -1186,6 +1206,7 @@
 
   /* ---- details panel toggle ---- */
   detailsBtn.addEventListener('click', (e)=>{
+    closeProjectPanel();
     e.stopPropagation();
     closeTokensPanel();
     detailsPanel.classList.toggle('open');
@@ -1199,6 +1220,8 @@
   /* ---- project panel toggle ---- */
   function closeProjectPanel(){ projectPanel.classList.remove('open'); }
   projectBtn.addEventListener('click', (e)=>{
+    closeTokensPanel();
+    detailsPanel.classList.remove('open');
     e.stopPropagation();
     if(!projectPanel.classList.contains('open')) renderProjectList();
     projectPanel.classList.toggle('open');
@@ -1251,6 +1274,7 @@
   const tokensPanel = document.getElementById('tokensPanel');
   function closeTokensPanel(){ tokensPanel.classList.remove('open'); }
   tokensBtn.addEventListener('click', (e)=>{
+    closeProjectPanel();
     e.stopPropagation();
     detailsPanel.classList.remove('open');
     if(!tokensPanel.classList.contains('open')) renderTokenList();
@@ -1349,7 +1373,7 @@
         if(parsed && Array.isArray(parsed.nodes)) graph = parsed;
       }
     }catch(e){ /* ignore corrupt legacy data */ }
-    projects = [{ id, name: 'シナリオ1', updatedAt: Date.now(), edition: '7th' }];
+    projects = [{ id, name: graph.nodes.length ? 'シナリオ1' : '作品1', updatedAt: Date.now(), edition: '7th' }];
     localStorage.setItem(graphKey(id), JSON.stringify(graph));
     localStorage.removeItem(LEGACY_STORE_KEY);
     saveProjectsList();
@@ -1371,7 +1395,42 @@
     return (p && p.edition) || '7th';
   }
 
+  const projectMode = document.getElementById('projectMode');
+  function inferMode(project, graph){
+    const usesRules = project.edition === '6th' || graph.tokens.length ||
+      graph.nodes.some(n=>n.type === 'battle' || n.enemyStats || n.tokenIds?.length ||
+        n.clues?.some(c=>c.kind !== 'plain' || c.children?.some(ch=>ch.kind !== 'plain')));
+    return usesRules ? 'cthulhu' : 'normal';
+  }
+
+  function applyMode(){
+    const project = currentProject();
+    if(!project) return;
+    if(!['normal','cthulhu'].includes(project.mode)){
+      project.mode = inferMode(project, state);
+      saveProjectsList();
+    }
+    const coc = project.mode === 'cthulhu';
+    projectMode.value = coc ? 'cthulhu' : 'normal';
+    document.body.classList.toggle('cthulhu', coc);
+    closeTokensPanel();
+    document.getElementById('welcomeTitle').textContent = coc ? '探索の幕を開ける' : '物語の星をつなぐ';
+    document.getElementById('welcomeText').textContent = coc
+      ? '「詳細」でルール版を選び、手がかりや判定をシーンに配置しましょう。'
+      : 'シーンを並べて、物語の流れと伏線を描きましょう。';
+  }
+  projectMode.onchange = ()=>{
+    const project = currentProject();
+    if(!project) return;
+    project.mode = projectMode.value;
+    saveProjectsList();
+    applyMode();
+    render();
+    applyViewport();
+  };
+
   function updateEditionTabs(){
+    applyMode();
     const edition = projectEdition();
     document.querySelectorAll('#editionTabs button').forEach(b=>{
       b.classList.toggle('active', b.dataset.edition === edition);
@@ -1398,8 +1457,8 @@
 
   function createProject(){
     const id = uid();
-    const name = 'シナリオ' + (projects.length + 1);
-    projects.push({ id, name, updatedAt: Date.now(), edition: '7th' });
+    const name = '作品' + (projects.length + 1);
+    projects.push({ id, name, mode: 'normal', updatedAt: Date.now(), edition: '7th' });
     localStorage.setItem(graphKey(id), JSON.stringify({ nodes: [], links: [], notes: [], relays: [], tokens: [], ideas: [], currentNodeId: null }));
     saveProjectsList();
     switchProject(id);
@@ -1411,7 +1470,7 @@
     if(!src) return;
     const graph = (id === activeProjectId) ? state : loadGraphFor(id);
     const newId = uid();
-    projects.push({ id: newId, name: src.name + 'のコピー', updatedAt: Date.now(), edition: src.edition || '7th' });
+    projects.push({ id: newId, name: src.name + 'のコピー', updatedAt: Date.now(), mode: src.mode, edition: src.edition || '7th' });
     localStorage.setItem(graphKey(newId), JSON.stringify(graph));
     saveProjectsList();
     renderProjectList();
@@ -1826,7 +1885,7 @@
       <div class="project-item${p.id===activeProjectId ? ' active' : ''}" data-id="${p.id}">
         <div class="project-item-main">
           <div class="project-item-name" data-role="name" spellcheck="false">${escapeHtml(p.name)}</div>
-          <div class="project-item-meta">${formatUpdatedAt(p.updatedAt)}</div>
+          <div class="project-item-meta">${p.mode === 'cthulhu' ? 'クトゥルフ・' : p.mode === 'normal' ? '通常・' : ''}${formatUpdatedAt(p.updatedAt)}</div>
         </div>
         <div class="project-item-actions">
           <span data-role="dup" title="複製">⧉</span>
@@ -2789,7 +2848,7 @@
       const bodyH = Math.max(40, 20 + Math.ceil((n.text||'').length/22)*16);
       const starH = n.type === 'ending' ? 26 : 0;
       const linkedTokenCount = (n.type === 'battle' && Array.isArray(n.tokenIds)) ? new Set(n.tokenIds).size : 0;
-      const enemyH = n.type === 'battle' ? (30 + linkedTokenCount*26 + Math.ceil((n.enemyStats||'').length/22)*15) : 0;
+      const enemyH = projectMode.value === 'cthulhu' && n.type === 'battle' ? (30 + linkedTokenCount*26 + Math.ceil((n.enemyStats||'').length/22)*15) : 0;
       const clueH = (n.clues && n.clues.length) ? n.clues.reduce((sum,c)=>{
         const childrenH = (c.children||[]).reduce((s,ch)=>
           s + (ch.kind === 'plain' ? 24 : 44) + Math.ceil((ch.content||'').length/22)*14, 26);
@@ -3261,6 +3320,7 @@
   window.addEventListener('resize', ()=>{ applyViewport(); });
 
   function render(){
+    const coc = projectMode.value === 'cthulhu';
     const hasContent = state.nodes.length || state.notes.length || state.relays.length;
     document.body.classList.toggle('blank', !hasContent);
     emptyHint.style.display = hasContent ? 'none' : 'block';
@@ -3311,7 +3371,7 @@
               <span class="linked-token-unlink" data-role="linkedtokenunlink" data-token-id="${tok.id}" title="連携解除（1体分）">×</span>
             </div>`).join('')}
         </div>` : '';
-      const enemyStatsHtml = n.type === 'battle' ? `
+      const enemyStatsHtml = coc && n.type === 'battle' ? `
         <div class="enemy-stats">
           <div class="enemy-stats-label">敵ステータス・技能（${projectEdition()==='6th' ? '6版' : '7版'}）</div>
           ${linkedTokensHtml}
@@ -3352,7 +3412,7 @@
                       <span class="clue-del" data-role="child-del" data-clue-id="${c.id}" data-child-id="${ch.id}" title="削除">×</span>
                     </div>
                     <div class="clue-child-content" contenteditable="true" spellcheck="false" data-role="child-content" data-clue-id="${c.id}" data-child-id="${ch.id}" data-placeholder="${ch.kind === 'plain' ? '内容（自由記述）...' : '手がかりの内容...'}">${escapeHtml(ch.content||'')}</div>
-                  </div>`).join('') : '<div class="clue-children-empty">🎲/📝をここにドロップすると、この情報の中に入れ子で追加できます</div>'}
+                  </div>`).join('') : '<div class="clue-children-empty">ここに情報をドロップして追加</div>'}
               </div>
             </div>`).join('')}
         </div>` : '';
@@ -3365,8 +3425,8 @@
           const done = n.clues.filter(c=>c.done).length;
           badges.push(done ? `手がかり ${done}/${n.clues.length} 開示` : `手がかり${n.clues.length}`);
         }
-        if(n.type === 'battle' && (n.enemyStats||'').trim()) badges.push('敵ステータスあり');
-        if(n.type === 'battle' && Array.isArray(n.tokenIds) && n.tokenIds.length) badges.push(`駒${n.tokenIds.length}`);
+        if(coc && n.type === 'battle' && (n.enemyStats||'').trim()) badges.push('敵ステータスあり');
+        if(coc && n.type === 'battle' && Array.isArray(n.tokenIds) && n.tokenIds.length) badges.push(`駒${n.tokenIds.length}`);
         if(n.type === 'ending') badges.push('★' + (n.stars||0));
         if(linkTarget) badges.push('リンクあり');
         if(isCurrent) badges.push('現在地');
@@ -4400,6 +4460,7 @@
           currentNodeId: parsed.currentNodeId || null,
         };
         selectedIds.clear();
+        applyMode();
         render();
         renderTokenList();
         save();
