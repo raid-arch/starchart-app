@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>星図 — シーン意見出しツール</title>
+<title>星図 — 物語のプロットと伏線管理</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#15141f">
 <link rel="icon" href="./icon-192.png" type="image/png">
@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="星図">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root{
@@ -30,7 +30,7 @@
     --node-w:230px;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
-  html,body{margin:0;padding:0;height:100%;background:var(--void);color:var(--ink);font-family:'Zen Kaku Gothic New',sans-serif;overflow:hidden;}
+  html,body{margin:0;padding:0;height:100%;background:var(--void);color:var(--ink);font-family:"Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", sans-serif;overflow:hidden;}
   /* long-press/drag should never select page text or show the iOS text-selection
      callout -- only the actual editable fields (contenteditable/input/textarea)
      opt back in below */
@@ -41,13 +41,6 @@
 
   .grid-bg{
     position:absolute;inset:0;pointer-events:none;z-index:0;
-    background-color:var(--void);
-    background-image:
-      linear-gradient(rgba(184,148,79,0.16) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(184,148,79,0.16) 1px, transparent 1px),
-      linear-gradient(rgba(127,160,196,0.07) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(127,160,196,0.07) 1px, transparent 1px);
-    background-size: 250px 250px, 250px 250px, 50px 50px, 50px 50px;
   }
 
   header{
@@ -89,7 +82,7 @@
   .toolbar-scroll button{flex:0 0 auto;}
   .info-tool{
     flex:0 0 auto;display:inline-flex;align-items:center;
-    font-family:'Zen Kaku Gothic New',sans-serif;font-size:13px;
+    font-family:"Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", sans-serif;font-size:13px;
     background:var(--panel-2);color:var(--ink);border:1px solid var(--line);
     padding:8px 12px;border-radius:3px;cursor:grab;touch-action:none;
     white-space:nowrap;user-select:none;
@@ -98,7 +91,7 @@
   .info-tool:active{cursor:grabbing;}
   .details-toggle{flex:0 0 auto;}
   button{
-    font-family:'Zen Kaku Gothic New',sans-serif;
+    font-family:"Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", sans-serif;
     font-size:13px;
     background:var(--panel-2);
     color:var(--ink);
@@ -220,7 +213,7 @@
     font-family:monospace;font-size:11px;line-height:1.5;color:var(--ink-dim);
     outline:none;white-space:pre-wrap;overflow-wrap:break-word;min-height:16px;
   }
-  .token-item-skills:empty:before{content:attr(data-placeholder);color:#5c5870;}
+  .token-item-skills:empty:before{content:attr(data-placeholder);color:#a2aec5;}
   .token-item-name:focus, .token-item-skills:focus{color:var(--ink);}
   .token-item-save-template{
     flex:0 0 auto;align-self:flex-start;white-space:nowrap;
@@ -266,7 +259,7 @@
     position:absolute;left:0;top:0;
     width:1px;height:1px;
     transform-origin:0 0;
-    will-change:transform;
+
   }
   svg.links{position:absolute;left:-6000px;top:-6000px;width:16000px;height:14000px;pointer-events:none;overflow:visible;}
   svg.links path.link{
@@ -353,7 +346,7 @@
     font-size:12.5px;line-height:1.55;color:var(--ink-dim);
     outline:none;min-height:36px;white-space:pre-wrap;overflow-wrap:break-word;
   }
-  .node-text:empty:before{content:'メモ・内容...';color:#5c5870;}
+  .node-text:empty:before{content:'メモ・内容...';color:#a2aec5;}
   .node-text:focus, .node-title:focus{color:var(--ink);}
 
   .star-row{display:flex;gap:3px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);}
@@ -388,7 +381,7 @@
     color:var(--star);font-size:11px;padding:3px 6px;
   }
   .clue-condition:focus{border-color:var(--star);outline:none;}
-  .clue-condition::placeholder{color:#5c5870;}
+  .clue-condition::placeholder{color:#a2aec5;}
   .clue-del{
     flex:0 0 auto;width:16px;height:16px;line-height:14px;text-align:center;
     color:var(--ink-dim);cursor:pointer;font-size:12px;border-radius:2px;
@@ -407,7 +400,7 @@
     font-size:12px;line-height:1.5;color:var(--ink-dim);outline:none;
     min-height:18px;white-space:pre-wrap;overflow-wrap:break-word;
   }
-  .clue-content:empty:before{content:attr(data-placeholder);color:#5c5870;}
+  .clue-content:empty:before{content:attr(data-placeholder);color:#a2aec5;}
   .clue-content:focus{color:var(--ink);}
 
   .clue-children{
@@ -416,7 +409,7 @@
     min-height:22px; /* always a real drop target, even with zero children */
   }
   .clue-children.info-drop-hover{outline:2px dashed var(--brass);outline-offset:2px;}
-  .clue-children-empty{font-size:10.5px;color:#5c5870;line-height:1.4;}
+  .clue-children-empty{font-size:10.5px;color:#a2aec5;line-height:1.4;}
   .clue-child-item{background:rgba(0,0,0,0.15);border-radius:2px;padding:5px 6px;}
   .clue-child-item.clue-done{opacity:0.55;}
   .clue-child-row{display:flex;align-items:center;gap:5px;margin-bottom:3px;}
@@ -428,7 +421,7 @@
     min-height:16px;white-space:pre-wrap;overflow-wrap:break-word;
   }
   .clue-child-item.clue-done .clue-child-content{text-decoration:line-through;}
-  .clue-child-content:empty:before{content:attr(data-placeholder);color:#5c5870;}
+  .clue-child-content:empty:before{content:attr(data-placeholder);color:#a2aec5;}
   .clue-child-content:focus{color:var(--ink);}
 
   .enemy-stats{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);}
@@ -439,7 +432,7 @@
   }
   .enemy-stats-text:empty:before{
     content: attr(data-placeholder);
-    color:#5c5870;
+    color:#a2aec5;
   }
   .enemy-stats-text:focus{color:var(--ink);}
 
@@ -464,7 +457,7 @@
   .link-row.has-target .link-icon{opacity:0.95;}
   .link-row:hover .link-icon{filter:drop-shadow(0 0 2px var(--star));}
   .link-target{
-    flex:1;min-width:0;font-size:11px;color:#5c5870;
+    flex:1;min-width:0;font-size:11px;color:#a2aec5;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
   .link-row.has-target .link-target{color:var(--star);}
@@ -480,7 +473,7 @@
     cursor:pointer;
   }
   .current-icon{flex:0 0 auto;font-size:11px;opacity:0.35;color:var(--ink-dim);}
-  .current-label{flex:1;font-size:11px;color:#5c5870;}
+  .current-label{flex:1;font-size:11px;color:#a2aec5;}
   .current-row:hover .current-icon, .current-row:hover .current-label{color:var(--brass);opacity:1;}
   .current-row.is-current .current-icon{opacity:1;color:var(--brass);}
   .current-row.is-current .current-label{color:var(--brass);font-weight:700;}
@@ -557,7 +550,7 @@
     outline:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     cursor:text;
   }
-  .link-label:empty:before{content:'条件+';color:#5c5870;}
+  .link-label:empty:before{content:'条件+';color:#a2aec5;}
   .link-label:focus{white-space:normal;max-width:220px;}
 
   /* zoom controls */
@@ -791,6 +784,88 @@
   #plot input:not([type=checkbox]),#plot select{background:var(--void);color:var(--ink);border:1px solid var(--line);padding:9px;font-size:16px;border-radius:4px;}
   #plot input:not([type=checkbox]),#plot form button{width:100%;margin-top:6px;}
   @media(max-width:720px){#plot .columns{display:block;}#outline{max-height:32dvh;overflow:auto;}}
+  /* Night sky workspace */
+  :root{
+    --void:#0a1020;--panel:#121d32;--panel-2:#1a2942;--line:#334461;
+    --ink:#f1f4fc;--ink-dim:#becbe0;--brass:#f5ce88;--brass-dim:#997543;
+    --star:#a3caff;--scene-size:16px;
+  }
+  body{display:flex;flex-direction:column;}
+  header{background:#10192c;padding:12px 20px;gap:20px;}
+  .brand{gap:18px;}
+  .brand h1{display:flex;align-items:center;gap:9px;color:var(--brass);font-size:21px;}
+  button,.project-switch,.details-toggle{border-radius:8px;font-size:14px;font-weight:500;}
+  button:focus-visible,select:focus-visible{outline:2px solid var(--star);outline-offset:1px;}
+  button.primary{background:#f4cb84;color:#201a13;border-color:#ffdd9f;font-weight:700;}
+  button.primary:hover{background:#ffe0a8;}
+  .toolbar-scroll{mask-image:none;gap:5px;flex:1;}
+  .toolbar-scroll button:not(.primary),.details-toggle{background:transparent;border-color:transparent;}
+  .toolbar-scroll button:not(.primary):hover,.details-toggle:hover{background:var(--panel-2);}
+  #undoBtn{margin-left:auto;}
+  #undoBtn,#redoBtn{font-size:20px;padding:4px 10px;}
+  #plotBtn{color:var(--star);background:#1b2c49;}
+  #detailsBtn{border-color:var(--line);}
+  .details-panel,.project-panel,.modal-box,#plot,#guide{border-radius:14px;box-shadow:0 18px 60px #0007;}
+  .details-panel{width:324px;}
+  .details-panel:not(.open),.project-panel:not(.open){visibility:hidden;}
+  .details-section h3{font-weight:600;font-size:14px;}
+  #fontScale,#helpBtn,.extra-tools button,.extra-tools .info-tool{padding:9px;border:1px solid var(--line);color:var(--ink);background:var(--panel-2);border-radius:7px;margin:4px 0;}
+  .extra-tools .info-tool{display:inline-block;}
+  #helpBtn{width:100%;}
+  .canvas-wrap{flex:1;min-height:0;background:radial-gradient(ellipse at 50% 30%,#162947,transparent 72%),var(--void);}
+  .grid-bg{background-image:none,none,radial-gradient(circle,#7693bf55 1px,transparent 1.3px),none;}
+  .blank .grid-bg{
+    mask-image:radial-gradient(ellipse at center,transparent 20%,#000 78%);
+    background-image:radial-gradient(circle at 14% 18%,#aacaf596 1px,transparent 1.5px),radial-gradient(circle at 65% 51%,#e2d8b08a 1px,transparent 1.6px),none,none;}
+  .blank .grid-bg::before{
+    content:"";position:absolute;inset:0;
+    background:radial-gradient(circle at 32% 17%,#a3caff 1px,transparent 1.6px) 0 0/377px 223px,
+      radial-gradient(circle at 7% 69%,#aec5ee80 1px,transparent 1.5px) 0 0/179px 147px,
+      radial-gradient(circle at 65% 84%,#aec5ee55 1px,transparent 1.5px) 0 0/97px 137px;
+  }
+  .blank .minimap,.blank .zoom-controls{display:none;}
+  .empty-hint{inset:0;width:auto;text-align:center;padding:0 18px;align-content:center;font:16px/1.7 "Yu Gothic UI","Meiryo",sans-serif;}
+  .sky{width:min(460px,90%);max-height:26vh;}
+  .empty-hint h2{font:700 clamp(26px,3vw,40px)/1.5 "Shippori Mincho","Yu Mincho",serif;letter-spacing:.1em;color:var(--ink);margin:12px 0;}
+  .empty-hint p{margin:0 auto 26px;text-wrap:balance;}
+  .empty-hint button{pointer-events:auto;padding:12px 19px;font-size:15px;margin:4px;}
+  #guide{background:var(--panel);color:var(--ink-dim);line-height:1.9;width:min(560px,92vw);padding:24px;border:1px solid var(--line);}
+  #guide form{float:right;}
+  #guide h2{margin:0;color:var(--brass);}
+  #guide::backdrop,#plot::backdrop{background:#040914c9;}
+  .node{border-radius:12px;background:var(--panel);box-shadow:0 10px 26px #02061266;}
+  .node-head{border-radius:11px 11px 0 0;background:var(--panel-2);padding:9px 12px;}
+  .node-title{font-family:inherit;font-size:calc(var(--scene-size) + 2px);line-height:1.55;}
+  .node-body{padding:11px 12px;}
+  .node-text,.node-preview,.sticky-text{font-size:var(--scene-size);line-height:1.75;}
+  .node-text{color:#e1e9f6;min-height:3.5em;}
+  .node-text:focus,.node-title:focus{box-shadow:0 2px var(--star);}
+  .node-head-icons span:not(.type-dot){font-size:16px;color:var(--ink-dim);}
+  .link-target,.current-label,.collapse-footer{font-size:13px;}
+  .clue-content,.clue-child-content,.enemy-stats-text{font-size:calc(var(--scene-size) - 1px);line-height:1.65;}
+  .zoom-controls,.minimap{border-radius:12px;background:var(--panel);}
+  .zoom-controls{flex-direction:row;align-items:center;}
+  .zoom-controls button{height:40px;border:0;font-size:18px;}
+  #zoomPct{font-size:14px;color:var(--star);min-width:60px;}
+  #plot{border-color:var(--line);padding:0 24px 24px;font-size:15px;}
+  #plot h2{z-index:2;font-size:22px;}
+  #plot small{font-size:14px;}
+  #outline button:first-child{font-size:16px;padding:12px;}
+  #plot article,#plot form{border-radius:12px;padding:16px;}
+  @media(max-width:980px){
+    header{flex-wrap:wrap;padding:8px 12px;gap:6px;}
+    .header-right{position:static;flex-basis:100%;min-height:38px;}
+    .brand{max-width:calc(100% - 140px);gap:10px;}
+    .header-right>.details-toggle{position:absolute;top:8px;right:12px;}
+    #tokensBtn{right:82px;}
+    .toolbar-scroll{scrollbar-width:thin;scrollbar-color:var(--line) transparent;}
+    .toolbar-scroll button{padding:8px;}
+    .details-panel{top:54px;}
+    .empty-hint p{font-size:14px;}
+    .empty-hint button{padding:10px 12px;font-size:14px;}
+    #plot{padding:0 12px 16px;}
+  }
+  @media(max-height:500px){.sky{display:none;}.empty-hint p{margin-bottom:6px;}}
 </style>
 </head>
 <body>
@@ -816,9 +891,22 @@
     </section>
   </div>
 </dialog>
+<dialog id="guide" aria-label="操作ガイド">
+  <form method="dialog"><button>閉じる</button></form>
+  <h2>操作ガイド</h2>
+  <p>「プロットと伏線」でシーンを並べ替え、仕込みと回収先を指定できます。右下の倍率を押すと等倍に戻ります。</p>
+    「＋ シーン」でシーンを作成。<br>
+    ノード右端の <b>○</b> をドラッグ（スマホは指で）して別のシーンへ繋げると線で結ばれます。<br>
+    スマホは指1本でシーンや画面をドラッグ移動、<b>二本指</b>でつまむと拡大縮小できます。<br>
+    線をタップすると条件ラベルを付けられます。<br>
+    タイトル・メモはタップして直接編集できます。<br>
+    左端の色点でシーン種別（<b>分岐</b>は破線、<b>エンディング</b>は★評価付き）に切替できます。<br>
+    ノード内の🔗欄をタップすると他のシーンを選んでリンクでき、以後タップ一つでそこへジャンプできます。<br>
+    Ctrl(Macは⌘)+クリックで複数選択→まとめて移動・Deleteキーで一括削除できます。
+</dialog>
 <header>
   <div class="brand">
-    <h1>星図</h1>
+    <h1><svg width="28" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor"/><path fill="currentColor" d="M16 0L19 13L32 16L19 19L16 32L13 19L0 16L13 13Z"/></svg>星図</h1>
     <button class="project-switch" id="projectBtn" title="プロジェクトを切替・作成">
       <span class="project-switch-name" id="projectLabel">—</span>
       <span class="project-switch-caret">▾</span>
@@ -842,16 +930,11 @@
     <div class="toolbar-scroll" id="toolbarScroll">
       <button class="primary" id="addBtn">＋ シーン</button>
       <button id="plotBtn">プロットと伏線</button>
-      <button id="installApp" hidden>アプリをインストール</button>
       <button id="addNoteBtn">＋ 付箋</button>
-      <button id="addRelayBtn" title="中継ノードを追加（線を経由させるための点）">＋ 中継点</button>
-      <span class="info-tool" data-role="infotool" data-kind="dice" title="ドラッグしてシーンにドロップすると、判定条件つきの情報欄を挿入します">🎲 判定情報</span>
-      <span class="info-tool" data-role="infotool" data-kind="plain" title="ドラッグしてシーンにドロップすると、自由記述の情報欄を挿入します">📝 通常情報</span>
-      <button id="nodeSearchBtn" title="シーンをタイトル・本文・手がかりから検索してジャンプ">🔍 検索</button>
+      <button id="nodeSearchBtn" title="シーンをタイトル・本文・手がかりから検索してジャンプ">検索</button>
       <button id="undoBtn" title="元に戻す">↺</button>
       <button id="redoBtn" title="やり直す">↻</button>
-      <button id="copyForClaudeBtn" title="シナリオ全体、または選択したノードをClaudeに相談しやすい形でコピー">📋 Claude用にコピー</button>
-      <button id="notesPageBtn" title="アイデア・メモをジャンル分けして書けるページ">📝 メモ</button>
+      <button id="notesPageBtn" title="アイデア・メモをジャンル分けして書けるページ">メモ</button>
     </div>
     <button class="details-toggle" id="tokensBtn" title="駒（NPC/モンスター）を作成・管理">
       駒
@@ -874,6 +957,19 @@
     </button>
     <div class="details-panel" id="detailsPanel">
       <div class="details-inner">
+        <div class="details-section">
+          <h3>表示と操作</h3>
+          <label>シーンの文字サイズ <select id="fontScale"><option value="14">小</option><option value="16" selected>標準</option><option value="18">大</option><option value="20">特大</option></select></label>
+          <button id="helpBtn">操作ガイド</button>
+        </div>
+        <div class="details-section extra-tools">
+          <h3>追加ツール</h3>
+      <button id="addRelayBtn" title="中継ノードを追加（線を経由させるための点）">＋ 中継点</button>
+      <span class="info-tool" data-role="infotool" data-kind="dice" title="ドラッグしてシーンにドロップすると、判定条件つきの情報欄を挿入します">🎲 判定情報</span>
+      <span class="info-tool" data-role="infotool" data-kind="plain" title="ドラッグしてシーンにドロップすると、自由記述の情報欄を挿入します">📝 通常情報</span>
+      <button id="copyForClaudeBtn" title="シナリオ全体、または選択したノードをClaudeに相談しやすい形でコピー">📋 Claude用にコピー</button>
+      <button id="installApp" hidden>アプリをインストール</button>
+        </div>
         <div class="details-section">
           <h3>ルール版（このプロジェクト）</h3>
           <div class="edition-tabs" id="editionTabs">
@@ -922,14 +1018,24 @@
 <div class="canvas-wrap" id="canvasWrap">
   <div class="grid-bg" id="gridBg"></div>
   <div class="empty-hint" id="emptyHint">
-    「＋ シーン」でシーンを作成。<br>
-    ノード右端の <b>○</b> をドラッグ（スマホは指で）して別のシーンへ繋げると線で結ばれます。<br>
-    スマホは指1本でシーンや画面をドラッグ移動、<b>二本指</b>でつまむと拡大縮小できます。<br>
-    線をタップすると条件ラベルを付けられます。<br>
-    タイトル・メモはタップして直接編集できます。<br>
-    左端の色点でシーン種別（<b>分岐</b>は破線、<b>エンディング</b>は★評価付き）に切替できます。<br>
-    ノード内の🔗欄をタップすると他のシーンを選んでリンクでき、以後タップ一つでそこへジャンプできます。<br>
-    Ctrl(Macは⌘)+クリックで複数選択→まとめて移動・Deleteキーで一括削除できます。
+    <svg class="sky" viewBox="0 0 440 160" aria-hidden="true">
+      <defs>
+        <path id="spark" d="M0 -12 Q1 -1 9 0 Q1 1 0 12 Q-1 1 -9 0 Q-1 -1 0 -12" fill="currentColor"/>
+        <radialGradient id="halo"><stop stop-color="#ffd897" stop-opacity=".36"/><stop offset="1" stop-color="#ffd897" stop-opacity="0"/></radialGradient>
+      </defs>
+      <g fill="none" stroke="#829fd1" stroke-width=".8">
+        <ellipse cx="220" cy="82" rx="167" ry="47" transform="rotate(-12 220 82)" opacity=".4"/>
+        <circle cx="220" cy="82" r="69" stroke-dasharray="2 6" opacity=".6"/>
+        <path d="M39 95 115 62 163 106 220 77 266 32 323 91 400 70M220 77 277 117 323 91" />
+      </g>
+      <circle cx="220" cy="77" r="49" fill="url(#halo)"/>
+      <g color="#ffe2a0"><use href="#spark" transform="translate(220 77) scale(2.2)"/><use href="#spark" x="115" y="62"/><use href="#spark" x="323" y="91"/></g>
+      <g fill="#bbd6ff"><circle cx="39" cy="95" r="3"/><circle cx="163" cy="106" r="4"/><circle cx="266" cy="32" r="4"/><circle cx="277" cy="117" r="3"/><circle cx="400" cy="70" r="2"/></g>
+    </svg>
+    <h2>物語の星をつなぐ</h2>
+    <p>シーンを並べて、物語の流れと伏線を描きましょう。</p>
+    <button class="primary" id="beginScene">＋　最初のシーンを作る</button>
+    <button id="showGuide">操作ガイド</button>
   </div>
   <div class="canvas" id="canvas">
     <svg class="links" id="svgLinks">
@@ -949,7 +1055,7 @@
 
 <div class="zoom-controls">
   <button id="zoomInBtn" title="拡大">＋</button>
-  <div class="zoom-pct" id="zoomPct">100%</div>
+  <button class="zoom-pct" id="zoomPct" title="100%に戻す">100%</button>
   <button id="zoomOutBtn" title="縮小">－</button>
   <button id="zoomFitBtn" title="全体表示">⤢</button>
 </div>
@@ -1168,6 +1274,7 @@
   document.querySelectorAll('[data-role="infotool"]').forEach(toolEl=>{
     toolEl.addEventListener('pointerdown', (e)=>{
       e.preventDefault();
+      detailsPanel.classList.remove("open");
       startInfoToolDrag(toolEl.dataset.kind, e.clientX, e.clientY);
     });
   });
@@ -2721,7 +2828,9 @@
 
   /* ---- viewport (pan/zoom) ---- */
   function applyViewport(){
-    canvas.style.transform = `translate(${viewport.offsetX}px, ${viewport.offsetY}px) scale(${viewport.scale})`;
+    const dpr = window.devicePixelRatio || 1;
+    const snap = v => Math.round(v*dpr)/dpr;
+    canvas.style.transform = `translate(${snap(viewport.offsetX)}px, ${snap(viewport.offsetY)}px) scale(${viewport.scale})`;
     const s = viewport.scale;
     const majorSize = 250*s, minorSize = 50*s;
     // wrap into [0, tileSize) rather than passing the raw pan offset straight through --
@@ -3002,8 +3111,35 @@
     setTimeout(()=> document.addEventListener('pointerdown', onTemplatePickerOutside, true), 20);
   }
 
+  zoomPct.onclick = ()=>zoomAtCenter(1/viewport.scale);
+  document.getElementById('beginScene').onclick = ()=>addNode();
+  const guide = document.getElementById('guide');
+  for(const id of ['showGuide','helpBtn']){
+    document.getElementById(id).onclick = ()=>{
+      detailsPanel.classList.remove('open');
+      guide.showModal();
+    };
+  }
+  const fontScale = document.getElementById('fontScale');
+  const fontKey = 'hoshizu-scene-font';
+  function updateFont(){
+    document.documentElement.style.setProperty('--scene-size', fontScale.value+'px');
+    applyViewport();
+    drawLinks();
+  }
+  fontScale.onchange = ()=>{
+    updateFont();
+    try{ localStorage.setItem(fontKey,fontScale.value); }catch{}
+  };
+  try{
+    const stored = localStorage.getItem(fontKey);
+    if(['14','16','18','20'].includes(stored)){
+      fontScale.value = stored;
+      document.documentElement.style.setProperty('--scene-size', stored+'px');
+    }
+  }catch{}
   document.getElementById('zoomInBtn').addEventListener('click', ()=> zoomAtCenter(1.2));
-  document.getElementById('zoomOutBtn').addEventListener('click', ()=> zoomAtCenter(0.83));
+  document.getElementById('zoomOutBtn').addEventListener('click', ()=> zoomAtCenter(1/1.2));
   document.getElementById('zoomFitBtn').addEventListener('click', fitView);
 
   canvasWrap.addEventListener('wheel', (e)=>{
@@ -3114,7 +3250,9 @@
   window.addEventListener('resize', ()=>{ applyViewport(); });
 
   function render(){
-    emptyHint.style.display = (state.nodes.length || state.notes.length || state.relays.length) ? 'none' : 'block';
+    const hasContent = state.nodes.length || state.notes.length || state.relays.length;
+    document.body.classList.toggle('blank', !hasContent);
+    emptyHint.style.display = hasContent ? 'none' : 'block';
 
     canvas.querySelectorAll('.node').forEach(el=>el.remove());
     canvas.querySelectorAll('.link-del, .link-label').forEach(el=>el.remove());
@@ -4436,7 +4574,7 @@
   document.getElementById('undoBtn').addEventListener('click', undo);
   document.getElementById('redoBtn').addEventListener('click', redo);
   window.addEventListener('keydown', (e)=>{
-    if(plot.open || e.target.matches?.('input,textarea,select')) return;
+    if(plot.open || guide.open || e.target.matches?.('input,textarea,select')) return;
     if((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z'){
       if(document.activeElement && document.activeElement.isContentEditable) return;
       e.preventDefault(); undo();
