@@ -39,3 +39,12 @@ body:not(.home-editing)>:is(header,.canvas-wrap,.zoom-controls,.minimap),
   .home-bar:has(button.primary:not([hidden])) span{order:-1;flex-basis:100%;text-align:center}
   .home-bar .primary{margin-left:auto}
 }
+.home-pair h2{margin:0;font-size:21px;color:var(--brass)}
+.home-pair .home-heading{margin-bottom:20px}
+.home-pair p{font-size:15px;line-height:1.75;color:var(--ink-dim)}
+.home-pair h3{font-size:17px;margin:20px 0 0;color:var(--star)}
+.home-pair .home-list button{color:var(--ink)}
+.home-pair .home-list button.primary{border-color:var(--brass)}
+.home-codes p{user-select:text;color:var(--ink);font:15px monospace}
+.pair-number{display:inline-block;margin:0 18px 8px 0;font:600 22px monospace;letter-spacing:.06em;color:var(--brass);user-select:all}
+.home-code-input{border:1px solid var(--line);border-radius:8px;background:var(--void);color:var(--ink);font:18px monospace;padding:10px;max-width:100%;margin-right:10px}

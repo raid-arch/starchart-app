@@ -30,7 +30,10 @@ async function api(action,data={},keepalive=false){
   try{
     const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
       body:JSON.stringify({action,client,id,revision,lease,...data}),signal:controller.signal,keepalive});
-    if(res.status===401)throw Error('PCで新しいQRコードを表示して、もう一度読み取ってください。');
+    if(res.status===401){
+      const error=Error('PCで「スマホをつなぐ」を開き、新しいコードを入力してください。');
+      error.pair=true;throw error;
+    }
     if(!res.ok)throw Error('通信に失敗しました。作品容量とサーバーを確認してください。');
     const dataOut=await res.json();
     if(dataOut.error)throw Error(dataOut.error);
@@ -78,30 +81,88 @@ function showDrafts(){
     });
   }
 }
+const panel=el('dialog',document.body,null,'home-pair');
+function panelTitle(title){
+  panel.replaceChildren();
+  const head=el('div',panel,null,'home-heading');
+  el('h2',head,title);
+  action(head,'閉じる',()=>panel.close());
+  if(!panel.open)panel.showModal();
+  panel.scrollTop=0;
+}
+async function showPairing(){
+  const {codes,code}=await api('pair');
+  panelTitle('スマホをつなぐ');
+  el('p',panel,'同じWi-Fiのスマホで読み取ってください。5分間・1回限り有効です。登録した端末から全作品を閲覧・編集できます。');
+  if(!codes.length)el('p',panel,'ネットワークが見つかりません。自宅のWi-Fiに接続し、通知領域から星図を終了して起動し直してください。');
+  const grid=el('div',panel,null,'home-codes');
+  for(const item of codes){
+    const box=el('div',grid);
+    const img=el('img',box);img.src=item.src;img.alt='スマホ登録用QRコード';
+    el('p',box,new URL(item.url).origin);
+  }
+  if(codes.length){
+    el('p',panel,'カメラが使えない場合は上のアドレスを開き、次のコードを入力します。');
+    el('strong',panel,code.match(/.{4}/g).join('  '),'pair-number');
+  }
+  safeAction(panel,'コードを再発行',showPairing);
+}
+async function settings(){
+  const data=await api('list');
+  panelTitle('設定');
+  if(data.pc){
+    el('h3',panel,'スマホ連携');
+    el('p',panel,'ウィンドウを閉じても同期は続きます。停止するには、Windowsの通知領域にある星図を右クリックして「星図を終了」を選びます。');
+    safeAction(panel,'スマホをつなぐ',showPairing,'primary');
+    el('h3',panel,'星図　v'+data.version);
+    el('p',panel,data.update||'更新状況を確認中です。');
+    el('p',panel,'起動時に更新を確認します。更新が届いたら通知領域から星図を終了し、もう一度アイコンを開いてください。');
+  }else{
+    el('h3',panel,'ホーム画面に追加');
+    el('p',panel,'作品一覧で、iPhoneはSafariの共有ボタン、AndroidはChromeの︙から「ホーム画面に追加」を選びます。端末によってはブラウザで開きます。');
+    el('p',panel,'再登録を求められたら、PCの「スマホをつなぐ」に表示されるコードを入力してください。');
+    el('p',panel,'PCで星図が起動中のときに接続できます。');
+  }
+  el('p',panel,'通信は暗号化されません。信頼できる自宅のネットワークだけで使ってください。');
+}
+function connect(reason){
+  page.replaceChildren();
+  message('端末の登録');
+  el('h1',page,'星図に接続');
+  el('p',page,reason||'PCの作品一覧で「スマホをつなぐ」を押し、表示された12文字のコードを入力してください。');
+  const input=el('input',page,null,'home-code-input');
+  input.placeholder='登録コード';input.autocomplete='off';input.spellcheck=false;
+  const submit=safeAction(page,'接続する',async()=>{
+    const code=input.value.toLowerCase().replace(/[\s-]/g,'');
+    if(!/^[a-f0-9]{12}$/.test(code)){message('12文字のコードを確認してください。',true);return;}
+    key=(await api('join',{code})).key;
+    localStorage.setItem('hoshizu-pair',key);
+    location.replace('/');
+  },'primary');
+  input.onkeydown=e=>{if(e.key==='Enter')submit.click();};
+}
+function pickFromBackup(backup){
+  panelTitle('取り込む作品を選ぶ');
+  el('p',panel,'選んだ作品をコピーします。元の星図と、このPCにある作品はそのまま残ります。');
+  const list=el('div',panel,null,'home-list');
+  for(const p of backup.projects){
+    const button=safeAction(list,p.name,async()=>{
+      const w={...p,graph:backup.graphs[p.id]};
+      if(!w.mode)w.mode=inferMode(w,syncGraph(w.graph));
+      panel.close();
+      await create(w);
+    });
+    if(p.id===backup.activeProjectId)button.classList.add('primary');
+  }
+}
 async function libraryPage(){
   const data=await api('list');
   page.replaceChildren();
   message(data.pc?'自宅サーバー　PCに接続中':'自宅サーバーに接続中');
   const heading=el('div',page,null,'home-heading');
   el('h1',heading,'星図　作品一覧');
-  if(data.pc){
-    safeAction(heading,'スマホをつなぐ',async()=>{
-      const {codes}=await api('pair');
-      pairing.replaceChildren();
-      el('h3',pairing,'同じWi-Fiのスマホで読み取る');
-      el('p',pairing,'5分間・1回限り。登録した端末は全作品を閲覧・編集できます。自宅の信頼できる端末だけで使ってください。');
-      if(!codes.length)el('p',pairing,'自宅ネットワークが見つかりません。Wi-Fiに接続してサーバーを起動し直してください。');
-      const grid=el('div',pairing,null,'home-codes');
-      for(const code of codes){
-        const item=el('div',grid);
-        const img=el('img',item);img.src=code.src;img.alt='スマホ登録用QRコード';
-        el('p',item,new URL(code.url).host);
-      }
-      pairing.showModal();
-      action(pairing,'閉じる',()=>pairing.close()).focus();
-    },'primary');
-  }
-  const pairing=el('dialog',page,null,'home-pair');
+  if(data.pc)safeAction(heading,'スマホをつなぐ',showPairing,'primary');
+  else safeAction(heading,'ホーム画面に追加',settings);
   el('p',page,'1作品につき編集は1台まで。別の端末で開くと閲覧画面になり、そこから編集を引き継げます。');
   showDrafts();
   const list=el('div',page,null,'home-list');
@@ -136,14 +197,15 @@ async function libraryPage(){
     file.value='';
     try{
       const parsed=JSON.parse(await f.text());
+      if(Array.isArray(parsed.projects)&&parsed.graphs)return pickFromBackup(parsed);
       const w=parsed.graph?parsed:{graph:parsed,name:f.name.replace(/^星図_|\.json$/g,'')};
       w.name=prompt('別作品として追加します。作品名を入力してください。',w.name)?.trim();
       if(!w.name)return;
       if(!w.mode)w.mode=inferMode(w,syncGraph(w.graph));
       await create(w);
-    }catch(e){message('取り込めません。1作品の書き出しファイルを確認してください。 '+e.message,true);}
+    }catch(e){message('取り込めません。書き出しファイルを確認してください。 '+e.message,true);}
   };
-  el('p',page,'今までの星図で「詳細」→「書き出し」→「ファイルに保存」を選び、ここに取り込んでください。以後は両端末でこのサーバーの作品を開きます。');
+  el('p',page,'以前の作品を続けるには「詳細」→「全て書き出し」で保存したファイルを取り込み、作品を選びます。');
   el('p',page,'自宅ネットワーク専用です。通信は暗号化されません。外部へのポート開放はしないでください。');
 }
 function loadWork(raw){
@@ -359,12 +421,15 @@ async function start(){
   back.hidden=!id;take.hidden=exportDraft.hidden=true;
   if(fragment.has('key'))key=fragment.get('key');
   if(fragment.has('pair'))key=(await api('join',{code:fragment.get('pair')})).key;
-  if(!key)throw Error('PCで「スマホをつなぐ」を押してQRコードを読み取ってください。');
+  if(!key)return connect();
   localStorage.setItem('hoshizu-pair',key);
   if(id)await tick();
   else await libraryPage();
+  safeAction(bar,'設定',settings);
+  if(params.has('settings'))await settings();
 }
 start().catch(err=>{
+  if(err.pair)return connect(err.message);
   message('接続を確認してください',true);
   el('h1',page,'星図　自宅サーバー');
   el('p',page,err.message);

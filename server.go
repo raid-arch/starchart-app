@@ -13,9 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -24,7 +22,7 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-//go:embed index.html home.js home.css icon-192.png icon-180.png
+//go:embed index.html home.js home.css icon-192.png icon-180.png icon-512.png hoshizu.ico
 var assets embed.FS
 
 const port = "48762"
@@ -59,6 +57,8 @@ type project struct {
 type server struct {
 	mu             sync.Mutex
 	dir, key, code string
+	updateStatus   string
+	attempts       int
 	codeUntil      time.Time
 	hosts          map[string]bool
 	phones         []string
@@ -104,7 +104,7 @@ func newServer(dir string, ips []string) (*server, error) {
 	// Only local assets run on the authenticated origin.
 	var lines []string
 	for _, line := range strings.Split(asset("index.html"), "\n") {
-		if strings.Contains(line, "<link rel=\"manifest\"") || strings.Contains(line, "<script src=\"https:") || strings.Contains(line, "<link ") && strings.Contains(line, "https:") {
+		if strings.Contains(line, "<script src=\"https:") || strings.Contains(line, "<link ") && strings.Contains(line, "https:") {
 			continue
 		}
 		lines = append(lines, line)
@@ -229,7 +229,8 @@ func fail(msg string) result { return result{"error": msg} }
 // Called under the same mutex for claims, conditional writes and handoff.
 func (s *server) handle(q Request, pc bool, now time.Time) result {
 	if q.Action == "pair" && pc {
-		s.code = random()
+		s.code = random()[:12]
+		s.attempts = 5
 		s.codeUntil = now.Add(5 * time.Minute)
 		var codes []result
 		for _, url := range s.phones {
@@ -240,7 +241,7 @@ func (s *server) handle(q Request, pc bool, now time.Time) result {
 			}
 			codes = append(codes, result{"url": link, "src": "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)})
 		}
-		return result{"codes": codes}
+		return result{"codes": codes, "code": s.code}
 	}
 	if q.Action == "list" {
 		list := []Entry{}
@@ -249,7 +250,7 @@ func (s *server) handle(q Request, pc bool, now time.Time) result {
 			list = append(list, p.Entry)
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
-		return result{"projects": list, "pc": pc}
+		return result{"projects": list, "pc": pc, "version": appVersion, "update": s.updateStatus}
 	}
 	if q.Action == "create" {
 		if !valid(q.Work) {
@@ -336,13 +337,18 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	nonce := random()
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; manifest-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	if r.Method == "GET" {
 		switch r.URL.Path {
 		case "/":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			io.WriteString(w, strings.ReplaceAll(s.page, "<script>", "<script nonce=\""+nonce+"\">"))
-		case "/icon-180.png", "/icon-192.png":
+		case "/manifest.json":
+			w.Header().Set("Content-Type", "application/manifest+json")
+			json.NewEncoder(w).Encode(result{"name": "星図", "short_name": "星図", "start_url": "/", "scope": "/", "display": "standalone", "theme_color": "#10192c", "background_color": "#0a1120", "icons": []result{
+				{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+			}})
+		case "/icon-180.png", "/icon-192.png", "/icon-512.png":
 			w.Header().Set("Content-Type", "image/png")
 			io.WriteString(w, asset(r.URL.Path[1:]))
 		default:
@@ -369,6 +375,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	if !auth {
 		if q.Action != "join" || s.code == "" || q.Code != s.code || !now.Before(s.codeUntil) {
+			if q.Action == "join" {
+				s.attempts--
+				if s.attempts <= 0 {
+					s.code = ""
+				}
+			}
 			s.mu.Unlock()
 			http.Error(w, "Pairing required", 401)
 			return
@@ -382,7 +394,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)
 }
-func run() error {
+func run(app func(*server, *http.Server) error) error {
 	config, err := os.UserConfigDir()
 	if err != nil {
 		return err
@@ -425,22 +437,5 @@ func run() error {
 	for _, l := range listeners {
 		go func() { log.Println(srv.Serve(l)) }()
 	}
-	fmt.Println("星図サーバー  |  このウィンドウを閉じると停止します。")
-	fmt.Println("保存先", dir)
-	fmt.Println("信頼できる自宅ネットワークでのみ使用してください。")
-	link := "http://127.0.0.1:" + port + "/#key=" + s.key
-	if runtime.GOOS == "windows" {
-		if err := exec.Command("rundll32", "url.dll,FileProtocolHandler", link).Start(); err == nil {
-			select {}
-		}
-	}
-	fmt.Println("PC専用・共有禁止", link)
-	select {}
-}
-func main() {
-	if err := run(); err != nil {
-		fmt.Println("起動できません。既に起動していないか確認してください。", err)
-		fmt.Scanln()
-		os.Exit(1)
-	}
+	return app(s, srv)
 }

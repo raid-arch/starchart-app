@@ -143,6 +143,14 @@ func TestPrivatePairing(t *testing.T) {
 	if api(pc, pc, pc, s.key, "pair", "") != 200 {
 		t.Fatal("pair failed")
 	}
+	blocked := s.code
+	for i := 0; i < 5; i++ {
+		api(phone, host, host, "", "join", "invalid")
+	}
+	if api(phone, host, host, "", "join", blocked) != 401 {
+		t.Fatal("too many attempts accepted")
+	}
+	api(pc, pc, pc, s.key, "pair", "")
 	s.codeUntil = time.Now().Add(-time.Minute)
 	if api(phone, host, host, "", "join", s.code) != 401 {
 		t.Fatal("expired code accepted")
