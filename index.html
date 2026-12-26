@@ -149,6 +149,21 @@
   .project-panel.open{max-height:70vh;opacity:1;overflow-y:auto;pointer-events:auto;}
   .project-panel-inner{padding:10px;}
   .project-list{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;}
+  #deviceSync{
+    width:min(460px,92vw);max-height:90dvh;box-sizing:border-box;overflow:auto;
+    border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:16px;
+    padding:18px;font-size:15px;line-height:1.65;overflow-wrap:anywhere;
+  }
+  #deviceSync::backdrop{background:#030916d9;}
+  #deviceSync h2{margin:0 0 14px;color:var(--brass);font-size:20px;}
+  #deviceSync h3{margin:14px 0 6px;font-size:16px;}
+  #deviceSync p{color:var(--ink-dim);margin:8px 0;font-size:14px;}
+  #deviceSync [role=status]{color:var(--star);user-select:text;}
+  #deviceSync section button,#syncProjectBtn{display:block;width:100%;white-space:normal;margin-top:8px;}
+  #deviceSync button:disabled{opacity:.55;cursor:wait;}
+  #deviceSync>button{float:right;}
+  #deviceSync footer{border-top:1px solid var(--line);padding-top:10px;margin-top:16px;font-size:13px;}
+  #deviceSync a{color:var(--star);user-select:all;}
   .drive-sync{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);}
   .drive-sync-status{font-size:10.5px;color:var(--ink-dim);margin-bottom:6px;line-height:1.4;}
   .drive-sync-buttons{display:flex;flex-direction:column;gap:6px;}
@@ -1159,6 +1174,13 @@
 </style>
 </head>
 <body>
+<dialog id="deviceSync" aria-labelledby="sync-heading">
+  <button type="button">閉じる</button>
+  <h2 id="sync-heading">PC・スマホ同期</h2>
+  <div role="status"></div>
+  <section></section>
+  <footer>スマホでも星図を開く<br><a href="https://raid-arch.github.io/starchart-app/index.html" target="_blank" rel="noopener noreferrer">https://raid-arch.github.io/starchart-app/</a></footer>
+</dialog>
 <dialog id="notebook" aria-label="物語資料室">
   <h2><button>閉じる</button>物語資料室</h2>
   <nav aria-label="資料の種類"></nav><main></main>
@@ -1211,12 +1233,13 @@
       <div class="project-panel-inner">
         <div class="project-list" id="projectList"></div>
         <button class="fullwidth primary" id="newProjectBtn">＋ 新規プロジェクト</button>
+        <button id="syncProjectBtn">PC・スマホ同期</button>
         <div class="drive-sync" id="driveSync">
-          <div class="drive-sync-status" id="driveSyncStatus">Google Driveと同期：未ログイン</div>
+          <div class="drive-sync-status" id="driveSyncStatus">全作品バックアップ（未ログイン）</div>
           <div class="drive-sync-buttons">
             <button id="driveSignInBtn">Googleでログイン</button>
-            <button id="driveUploadBtn" style="display:none;">Driveに保存</button>
-            <button id="driveDownloadBtn" style="display:none;">Driveから読み込む</button>
+            <button id="driveUploadBtn" style="display:none;">Driveに全作品をバックアップ</button>
+            <button id="driveDownloadBtn" style="display:none;">Driveから全作品を復元</button>
           </div>
         </div>
       </div>
@@ -1262,6 +1285,7 @@
           <h3>表示と操作</h3>
           <p id="updateStatus" style="font-size:14px;color:var(--ink-dim)" hidden></p>
           <label>シーンの文字サイズ <select id="fontScale"><option value="14">小</option><option value="16" selected>標準</option><option value="18">大</option><option value="20">特大</option></select></label>
+          <button id="deviceSyncBtn">PC・スマホ同期</button>
           <button id="helpBtn">操作ガイド</button>
         </div>
         <div class="details-section extra-tools">
@@ -1773,9 +1797,8 @@
 
   /* ---- Google Drive sync (manual push/pull backup of every project) ----
      Uses Google Identity Services' token client (popup-based, no redirect URI
-     needed) with the drive.file scope, which only ever grants access to the
-     single backup file this app itself creates -- never the rest of the
-     user's Drive. Sync is manual (two buttons) rather than automatic so a
+     needed) with the drive.file scope for files created or opened with this
+     app. Sync is manual (two buttons) rather than automatic so a
      stale copy on one device can never silently clobber a newer one. */
   const DRIVE_CLIENT_ID = '896573996776-jes5ok2jlrdsf3aljgb42b8d1gojd69o.apps.googleusercontent.com';
   const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -1984,6 +2007,10 @@
   }
 
   function initDriveSync(){
+    if(location.protocol==='file:'){
+      document.getElementById('driveSync').hidden=true;
+      return;
+    }
     const signInBtn = document.getElementById('driveSignInBtn');
     if(!signInBtn) return;
     signInBtn.addEventListener('click', driveSignIn);
@@ -2001,6 +2028,419 @@
       document.getElementById('driveDownloadBtn').style.display = '';
     }
   }
+
+  // Project sync is separate from the legacy, whole-library backup.
+  const SYNC_HOME='https://raid-arch.github.io/starchart-app/index.html';
+  const SYNC_FORMAT='hoshizu-work-v1';
+  const syncKey=id=>'hoshizu-drive-baseline-v1:'+id;
+  const syncDialog=document.getElementById('deviceSync');
+  const syncBody=syncDialog.querySelector('section');
+  const syncStatus=syncDialog.querySelector('[role=status]');
+  const syncClose=syncDialog.querySelector('button');
+  let syncBusy=false;
+  function syncMessage(text){
+    syncStatus.textContent=text;
+  }
+  function syncPanel(message){
+    syncBody.replaceChildren();
+    syncMessage(message);
+  }
+  function syncButton(label,fn,primary=false){
+    const button=action(syncBody,label,async()=>{
+      if(syncBusy) return;
+      syncBusy=true;
+      syncClose.disabled=true;
+      for(const b of syncBody.querySelectorAll('button')) b.disabled=true;
+      try{ await fn(); }
+      catch(error){
+        syncMessage(error instanceof TypeError?'同期できませんでした。ネット接続を確認してください。':error.message);
+      }
+      finally{
+        syncBusy=false;
+        syncClose.disabled=false;
+        for(const b of syncBody.querySelectorAll('button')) b.disabled=false;
+      }
+    },primary?'primary':'');
+    return button;
+  }
+  syncDialog.oncancel=e=>{if(syncBusy) e.preventDefault();};
+  syncClose.onclick=()=>syncDialog.close();
+
+  function syncGraph(g){
+    if(!g||!Array.isArray(g.nodes)||!Array.isArray(g.links)) throw Error('作品データを確認できません。');
+    // Use the same defaults on both devices, including pre-notebook saves.
+    const plot=plotData(g);
+    for(const [k,items] of Object.entries(plot)){
+      if(k in g&&(!Array.isArray(g[k])||items.length!==g[k].length)){
+        throw Error('読み取れない資料があります。両方の星図を最新版に更新してから再試行してください。');
+      }
+    }
+    const graph={...g,...plot};
+    for(const k of ['notes','relays','tokens','ideas']) graph[k] ??= [];
+    graph.currentNodeId ??= null;
+    for(const k of ['nodes','links','notes','relays','tokens','ideas']){
+      if(!Array.isArray(graph[k])||graph[k].some(r=>!r||typeof r!=='object')) throw Error('作品データの形式が不正です。');
+    }
+    function checkIds(value){
+      if(!value||typeof value!=='object') return;
+      for(const [key,v] of Object.entries(value)){
+        if(key==='id'&&(typeof v!=='string'||!/^[a-zA-Z0-9_-]+$/.test(v))) throw Error('作品内に無効なIDがあります。');
+        checkIds(v);
+      }
+    }
+    checkIds(graph);
+    return graph;
+  }
+  function syncWork(p,g){
+    if(!p||typeof p.name!=='string') throw Error('作品名を確認できません。');
+    return {name:p.name,mode:p.mode==='cthulhu'?'cthulhu':'normal',edition:p.edition==='6th'?'6th':'7th',graph:syncGraph(g)};
+  }
+  async function syncDigest(work){
+    const bytes=new TextEncoder().encode(JSON.stringify(work,(_,v)=>{
+      if(!v||typeof v!=='object'||Array.isArray(v)) return v;
+      return Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]]));
+    }));
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  }
+
+  function syncLocal(){
+    flushSave();
+    const id=activeProjectId;
+    const local=syncWork(currentProject(),structuredClone(state));
+    const savedKeys=[PROJECTS_KEY,graphKey(id),syncKey(id)];
+    const initial=savedKeys.map(k=>localStorage.getItem(k));
+    if(initial[0]!==JSON.stringify(projects)){
+      throw Error('別の画面で作品が更新されたか、端末への保存に失敗しました。原稿を書き出してから星図を開き直してください。');
+    }
+    const base=JSON.parse(initial[2]||'null');
+    return {
+      local,base,
+      apply({type,work,baseline}){
+        // The user could have continued writing in another window during a Google popup.
+        flushSave();
+        if(id!==activeProjectId||savedKeys.some((key,i)=>localStorage.getItem(key)!==initial[i])||
+           JSON.stringify(local)!==JSON.stringify(syncWork(currentProject(),state))){
+          throw Error('同期中に作品が変わりました。編集を保存してもう一度同期してください。');
+        }
+        const incoming=type==='upload'?local:syncWork(work,work.graph);
+        const dest=type==='import'?uid():id;
+        const updated=structuredClone(projects);
+        const writes=new Map();
+        if(type==='conflict'){
+          const copy=uid();
+          updated.push({...currentProject(),id:copy,name:local.name+'（この端末の編集）'});
+          writes.set(graphKey(copy),JSON.stringify(local.graph));
+        }
+        if(type!=='upload'){
+          const metadata={id:dest,name:incoming.name,mode:incoming.mode,edition:incoming.edition,updatedAt:Date.now()};
+          if(type==='import') updated.push(metadata);
+          else Object.assign(updated.find(p=>p.id===id),metadata);
+          writes.set(graphKey(dest),JSON.stringify(incoming.graph));
+          writes.set(PROJECTS_KEY,JSON.stringify(updated));
+          writes.set(ACTIVE_PROJECT_KEY,dest);
+        }
+        writes.set(syncKey(dest),JSON.stringify(baseline));
+        const prior=[];
+        try{
+          for(const [key,value] of writes){
+            prior.push([key,localStorage.getItem(key)]);
+            localStorage.setItem(key,value);
+          }
+        }catch{
+          for(const [key,value] of prior.reverse()){
+            if(value===null) localStorage.removeItem(key);
+            else localStorage.setItem(key,value);
+          }
+          throw Error('端末に保存できません。空き容量を確認して再試行してください。');
+        }
+        if(type==='upload') return;
+        if(type!=='import') versions(id,local.graph).catch(()=>{});
+        projects=updated;
+        activeProjectId=dest;
+        state=loadGraphFor(dest);
+        history=[];future=[];selectedIds.clear();
+        closeNodePicker();updateProjectLabel();updateEditionTabs();render();renderTokenList();fitView();
+        renderProjectList();
+      }
+    };
+  }
+
+  // Every changed sync is a new Drive file. Concurrent uploads can branch from
+  // the same revision, but never overwrite each other or the old backup.
+  let syncSessionToken=null;
+  async function syncRequest(path,options={}){
+    const token=driveLoadCachedToken();
+    if(!token||token!==syncSessionToken) throw Error('Googleのログイン状態が変わりました。同期画面を開き直してください。');
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),30000);
+    let res;
+    try{
+      res=await fetch('https://www.googleapis.com/'+path,{
+        ...options,signal:controller.signal,cache:'no-store',headers:{...options.headers,Authorization:'Bearer '+token}
+      });
+    }catch(error){
+      if(error.name==='AbortError') throw Error('通信がタイムアウトしました。同期画面を開き直して保存結果を確認してください。');
+      throw error;
+    }finally{clearTimeout(timer);}
+    if(res.status===401){
+      localStorage.removeItem(DRIVE_TOKEN_CACHE_KEY);
+      driveAccessToken=null;
+      throw Error('Googleのログイン期限が切れました。同期画面を開き直してください。');
+    }
+    if(!res.ok) throw Error('Driveに接続できませんでした（'+res.status+'）。アカウントと通信状況を確認してください。');
+    return res.json();
+  }
+  async function driveRevisions(){
+    const params=new URLSearchParams({
+      q:"trashed=false and appProperties has { key='format' and value='"+SYNC_FORMAT+"' }",
+      fields:'nextPageToken,incompleteSearch,files(id,name,createdTime,appProperties)',spaces:'drive',pageSize:'1000'
+    });
+    const files=[];
+    do{
+      const data=await syncRequest('drive/v3/files?'+params);
+      if(data.incompleteSearch||!Array.isArray(data.files)) throw Error('同期ファイルの一覧を取得できませんでした。');
+      files.push(...data.files);
+      if(!data.nextPageToken) break;
+      params.set('pageToken',data.nextPageToken);
+    }while(true);
+    const versions=files.filter(f=>f.appProperties?.revision&&f.appProperties?.work);
+    const parents=new Set(versions.map(f=>f.appProperties.parent));
+    const heads=versions.filter(f=>!parents.has(f.appProperties.revision))
+      .sort((a,b)=>b.createdTime.localeCompare(a.createdTime));
+    const ancestry=new Map(versions.map(f=>[f.appProperties.revision,f.appProperties.parent]));
+    function follows(revision,base){
+      const seen=new Set();
+      while(revision&&!seen.has(revision)){
+        if(revision===base) return true;
+        seen.add(revision);
+        revision=ancestry.get(revision);
+      }
+      return false;
+    }
+    return {heads,follows};
+  }
+  async function writeRevision(work,base){
+    const appProperties={format:SYNC_FORMAT,work:base?.work||crypto.randomUUID(),
+      revision:crypto.randomUUID(),parent:base?.revision||'root'};
+    const folderQuery=encodeURIComponent("trashed=false and mimeType='application/vnd.google-apps.folder' and appProperties has { key='folder' and value='hoshizu-work-v1' }");
+    const folders=await syncRequest('drive/v3/files?fields=files(id)&q='+folderQuery);
+    const folder=folders.files?.[0]||await syncRequest('drive/v3/files',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:'星図（同期）',mimeType:'application/vnd.google-apps.folder',appProperties:{folder:SYNC_FORMAT}})
+    });
+    if(!folder.id) throw Error('Driveに同期フォルダを作成できません。');
+    const metadata={name:'星図・'+work.name+'.json',mimeType:'application/json',parents:[folder.id],appProperties};
+    const boundary='hoshizu_'+crypto.randomUUID();
+    const body=[metadata,{...appProperties,data:work}].map(obj=>
+      '--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(obj)+'\r\n'
+    ).join('')+'--'+boundary+'--';
+    const file=await syncRequest('upload/drive/v3/files?uploadType=multipart',{
+      method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body
+    });
+    if(!file.id) throw Error('Driveで保存結果を確認できませんでした。');
+    return appProperties;
+  }
+  async function readRevision(file){
+    const resp=await syncRequest('drive/v3/files/'+encodeURIComponent(file.id)+'?alt=media');
+    const {work,revision}=file.appProperties;
+    if(resp.format!==SYNC_FORMAT||resp.work!==work||resp.revision!==revision||!resp.data) throw Error('同期ファイルを確認できませんでした。');
+    return syncWork(resp.data,resp.data.graph);
+  }
+
+  function startSyncUI(device){
+    const {local,base}=device;
+    const note=text=>el('p',syncBody,text);
+    const heading=text=>el('h3',syncBody,text);
+    let account;
+    async function accept(type,data,meta){
+      const baseline={account:account.permissionId,work:meta.work,revision:meta.revision,digest:await syncDigest(data)};
+      await device.apply({type,work:type==='upload'?null:data,baseline});
+      syncPanel(type==='conflict'?'両方の原稿を保存しました。':'同期完了　'+new Date().toLocaleString('ja-JP'));
+      heading(data.name);
+      note(type==='upload'?'Driveに保存しました。もう一方の端末でこの作品を同期してください。':
+        type==='conflict'?'Drive版を開きました。端末側の原稿は「'+local.name+'（この端末の編集）」に残しています。':
+        'この端末にDrive版を保存しました。');
+      if(device.desktop) note('この画面を閉じて、PC版の星図に戻ってください。');
+    }
+    async function upload(parent){
+      syncMessage('この作品をDriveに保存中…');
+      const meta=await writeRevision(local,parent);
+      await accept('upload',local,meta);
+    }
+    async function receive(file,type){
+      syncMessage('Driveで作品を確認中…');
+      const data=await readRevision(file);
+      if(type==='conflict'&&await syncDigest(data)===await syncDigest(local)) type='upload';
+      if(type!=='upload'&&device.desktop&&!confirm('「'+data.name+'」を、この画面を開いたPCの星図へ送ります。自分で星図.cmdから開いた場合のみ許可してください。')){
+        syncMessage('受け取りを中止しました。');return;
+      }
+      await accept(type,data,file.appProperties);
+    }
+    function listOther(files){
+      if(!files.length) return;
+      heading('Driveから作品を受け取る');
+      note('この端末の作品を残したまま、新しい作品として開きます。');
+      for(const f of files){
+        const label=f.name.replace(/^星図・/,'').replace(/\.json$/,'')+'　'+formatUpdatedAt(Date.parse(f.createdTime));
+        syncButton(label,()=>receive(f,'import'),!base&&files.length===1);
+      }
+    }
+    async function check(){
+      syncMessage('Google Driveを確認中…');
+      syncSessionToken=driveLoadCachedToken();
+      const about=await syncRequest('drive/v3/about?fields=user(permissionId,emailAddress)');
+      account=about.user;
+      if(!account?.permissionId) throw Error('Googleアカウントを確認できません。');
+      const {heads,follows}=await driveRevisions();
+      const digest=await syncDigest(local);
+      syncPanel('Google Drive　'+(account.emailAddress||'接続済み'));
+      heading('この端末　'+local.name);
+      if(base&&base.account!==account.permissionId){
+        note('前回とは違うアカウントです。元のアカウントに切り替えてください。');
+      }else if(!base){
+        listOther(heads);
+        if(heads.length) heading('この端末から新しく始める');
+        note('初回は原稿がある端末で開始してください。今開いている作品だけをGoogle Driveに保存します。');
+        syncButton('この作品の同期を開始',()=>upload(null),!heads.length);
+      }else{
+        const matches=heads.filter(f=>f.appProperties.work===base.work);
+        const changed=digest!==base.digest;
+        if(!matches.length){
+          note('同期先が見つかりません。Driveのゴミ箱を確認するか、新しい同期先を作成してください。');
+          syncButton('新しい同期先に保存',()=>upload(null));
+        }else if(matches.length>1){
+          note('同時に編集された版があります。どの版も上書きしません。必要な版を別の作品として開いてください。');
+          for(const f of matches){
+            const date=new Date(f.createdTime).toLocaleString('ja-JP');
+            syncButton('別の作品として開く　'+date+'　'+f.appProperties.revision.slice(0,6),()=>receive(f,'import'));
+          }
+          syncButton('この端末の版で新しい同期先を作る',()=>upload(null));
+        }else{
+          const file=matches[0];
+          const remote=file.appProperties.revision!==base.revision;
+          if(!remote&&!changed) note('同期済みです。両方の内容は同じです。');
+          else if(!remote){
+            note('この端末に変更があります。');
+            syncButton('今すぐ同期（Driveに保存）',()=>upload(base),true);
+          }else if(!changed&&follows(file.appProperties.revision,base.revision)){
+            note('別の端末で更新されています。');
+            syncButton('今すぐ同期（この端末に反映）',()=>receive(file,'download'),true);
+          }else{
+            note('両方で編集されたか、以前の同期履歴が見つかりません。この端末の版を別の作品に残して、Drive版を開きます。');
+            syncButton('両方残して同期',()=>receive(file,'conflict'),true);
+          }
+        }
+        listOther(heads.filter(f=>f.appProperties.work!==base.work));
+      }
+      syncButton('Googleアカウントを切り替える',()=>login(true));
+    }
+    function login(switchAccount=false){
+      if(!window.google?.accounts?.oauth2) throw Error('Googleのログイン画面を読み込めません。ネット接続を確認してください。');
+      syncMessage('Googleにログイン中…');
+      return new Promise((resolve,reject)=>{
+        const failed=()=>reject(Error('ログインできませんでした。ポップアップを許可して再試行してください。'));
+        google.accounts.oauth2.initTokenClient({
+          client_id:DRIVE_CLIENT_ID,scope:DRIVE_SCOPE,error_callback:failed,
+          callback:resp=>{
+            if(!resp?.access_token) return failed();
+            driveAccessToken=resp.access_token;
+            driveCacheToken(driveAccessToken,Number(resp.expires_in));
+            localStorage.removeItem(DRIVE_FILE_ID_KEY);
+            check().then(resolve,reject);
+          }
+        }).requestAccessToken({prompt:switchAccount?'select_account':''});
+      });
+    }
+    syncPanel('PCとスマホで同じGoogleアカウントを使ってください。');
+    heading(local.name);
+    if(device.desktop) note('PC版から接続中です。星図.cmdから自分で開いた場合のみ続けてください。');
+    note('手動で同期します。変更を送ると、Driveの「星図（同期）」に新しい版が追加されます。');
+    const cached=driveLoadCachedToken();
+    syncButton(cached?'Driveの変更を確認':'Googleでログイン',()=>cached?check():login(),true);
+  }
+
+  // Google OAuth requires a registered HTTPS origin. The desktop file opens
+  // that page and transfers one project via a dedicated MessagePort. Tokens
+  // stay on the HTTPS side and no manuscript text is placed in a URL.
+  function syncFromDesktop(device){
+    const origin=new URL(SYNC_HOME).origin;
+    const popup=window.open(SYNC_HOME+'#desktop-sync','_blank','popup,width=620,height=760');
+    if(!popup) throw Error('星図のポップアップを許可して、もう一度開いてください。');
+    syncPanel('同期用のWeb画面を開いています…');
+    let port;
+    function done(){
+      clearInterval(poll);
+      window.removeEventListener('message',ready);
+      port?.close();
+      syncDialog.removeEventListener('close',done);
+    }
+    function ready(e){
+      if(e.origin!==origin||e.source!==popup||e.data!=='hoshizu-ready-v1') return;
+      window.removeEventListener('message',ready);
+      const channel=new MessageChannel();
+      port=channel.port1;
+      port.onmessage=msg=>{
+        try{
+          if(!syncDialog.open) return;
+          device.apply(msg.data);
+          port.postMessage({ok:true});
+          syncMessage('同期完了　'+currentProject().name);
+        }catch(error){
+          port.postMessage({error:error.message});
+          syncMessage(error.message);
+        }
+        done();
+      };
+      popup.postMessage({type:'hoshizu-desktop-v1',local:device.local,base:device.base},origin,[channel.port2]);
+      syncMessage('別のウィンドウでGoogle Driveの同期を続けてください。');
+    }
+    window.addEventListener('message',ready);
+    syncDialog.addEventListener('close',done);
+    let ticks=0;
+    const poll=setInterval(()=>{
+      if(popup.closed||(!port&&++ticks>=40)){
+        syncMessage(popup.closed?'同期画面が閉じられました。':'同期画面に接続できません。通信状況とWeb版の更新を確認してください。');
+        done();
+      }
+    },500);
+  }
+  function desktopSyncWindow(){
+    syncDialog.showModal();
+    syncPanel('PC版の星図を確認中…');
+    syncDialog.onclose=()=>window.close();
+    if(!window.opener){syncMessage('星図.cmd の「PC・スマホ同期」から開いてください。');return;}
+    const receive=e=>{
+      if(e.source!==window.opener||!['null','file://'].includes(e.origin)||
+        e.data?.type!=='hoshizu-desktop-v1'||!e.ports[0]) return;
+      window.removeEventListener('message',receive);
+      const port=e.ports[0];
+      const apply=payload=>new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(Error('PCの同期画面を開き直してください。')),10000);
+        port.onmessage=reply=>{
+          clearTimeout(timer);
+          if(reply.data.ok) resolve();
+          else reject(Error(reply.data.error));
+        };
+        port.postMessage(payload);
+      });
+      const {local,base}=e.data;
+      startSyncUI({local:syncWork(local,local.graph),base,apply,desktop:true});
+    };
+    window.addEventListener('message',receive);
+    window.opener.postMessage('hoshizu-ready-v1','*');
+  }
+  function openDeviceSync(){
+    closeProjectPanel();
+    detailsPanel.classList.remove('open');
+    syncDialog.showModal();
+    try{
+      const device=syncLocal();
+      if(location.protocol==='file:') syncFromDesktop(device);
+      else startSyncUI(device);
+    }catch(error){syncPanel(error.message);}
+  }
+  document.getElementById('deviceSyncBtn').onclick=openDeviceSync;
+  document.getElementById('syncProjectBtn').onclick=openDeviceSync;
 
   /* ---- copy-for-chat helper (no API calls, no keys) ----
      Builds a plain-text summary of the project (or just the selected nodes)
@@ -6687,7 +7127,7 @@
   document.getElementById('undoBtn').addEventListener('click', undo);
   document.getElementById('redoBtn').addEventListener('click', redo);
   window.addEventListener('keydown', (e)=>{
-    if(notebook.open || recordEditor.open || plot.open || guide.open || e.target.matches?.('input,textarea,select')) return;
+    if(syncDialog.open || notebook.open || recordEditor.open || plot.open || guide.open || e.target.matches?.('input,textarea,select')) return;
     if((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z'){
       if(document.activeElement && document.activeElement.isContentEditable) return;
       e.preventDefault(); undo();
@@ -6745,6 +7185,10 @@
   window.addEventListener('hashchange', ()=> location.reload());
 
   (function startup(){
+    if(location.hash==='#desktop-sync'&&location.protocol==='https:'){
+      desktopSyncWindow();
+      return;
+    }
     if(location.hash.startsWith('#view=')){
       try{
         const snapshot = decodeShareData(location.hash.slice('#view='.length));
