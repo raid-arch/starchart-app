@@ -1032,6 +1032,38 @@
   #notebook .timeline-switch{display:flex;background:var(--void);padding:2px;border-radius:10px;}
   #notebook .timeline-switch button{margin:0;border:0;background:none;color:var(--ink-dim);}
   #notebook .timeline-switch [aria-pressed=true]{background:var(--panel-2);color:var(--brass);}
+  .lane-tools{display:flex;align-items:center;flex-wrap:wrap;gap:3px;}
+  #notebook .lane-tools .filtered{background:#193b41;color:#9cead8;border-color:#51988e;}
+  #notebook .lane-tools .clear{background:none;border:0;color:var(--star);font-size:13px;padding:6px;}
+  .lane-dialog{
+    color-scheme:dark;color:var(--ink);background:var(--panel);width:min(530px,94vw);
+    max-height:90dvh;border:1px solid var(--line);border-radius:16px;padding:18px;
+  }
+  .lane-dialog[open]{display:flex;flex-direction:column;gap:12px;}
+  .lane-dialog::backdrop{background:#030916c9;}
+  .lane-dialog h3{font-size:18px;margin:0;}
+  .lane-dialog small{color:var(--ink-dim);font-size:13px;}
+  .lane-dialog .selection{color:#9cead8;overflow:auto;max-height:50px;min-height:20px;overflow-wrap:anywhere;}
+  .lane-dialog button:disabled{opacity:.5;cursor:default;}
+  .lane-dialog .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  .lane-dialog .choices{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));
+    gap:6px;overflow:auto;max-height:36dvh;min-height:78px;align-content:start;
+  }
+  .lane-dialog label{display:flex;align-items:center;gap:8px;padding:9px;cursor:pointer;
+    background:var(--panel-2);border-radius:8px;overflow-wrap:anywhere;font-size:15px;}
+  .lane-dialog label:has(:checked){background:#1e4748;color:#a3eedf;}
+  .lane-dialog [hidden]{display:none!important;}
+  .lane-dialog input[type=checkbox]{accent-color:#79dbca;flex:none;width:17px;height:17px;margin:0;}
+  .lane-dialog input:not([type=checkbox]){background:var(--void);padding:10px;border-radius:8px;
+    font:inherit;font-size:16px;color:var(--ink);border:1px solid var(--line);min-width:0;width:100%;}
+  .lane-dialog .row button{font-size:13px;padding:6px 9px;white-space:normal;overflow-wrap:anywhere;}
+  .lane-dialog .saved{overflow:auto;max-height:90px;flex-shrink:0;}
+  .lane-dialog .saved span{display:flex;max-width:100%;}
+  .lane-dialog .saved button:first-child{color:var(--brass);border-radius:7px 0 0 7px;}
+  .lane-dialog .saved button+button{border-radius:0 7px 7px 0;border-left:0;color:var(--ink-dim);}
+  .lane-dialog footer{display:flex;justify-content:flex-end;align-items:center;gap:6px;}
+  .lane-dialog footer small{margin-right:auto;}
   #notebook main:has(.flow-window){display:flex;flex-direction:column;gap:10px;}
   .flow-key{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;color:var(--ink-dim);font-size:13px;}
   .flow-key strong{color:var(--brass);}
@@ -4195,9 +4227,11 @@
         source.title=source.disabled?'同期対象外':'タイムラインの行動を表示';
         source.onclick=()=>{
           tab='タイムライン';who=when=incident=query='';openOnly=true;
+          const record=rows('行動').find(r=>r.id===n.timeline.actionId);
+          if(record) revealLane(participants(record));
           repaint();
           notebook.showModal();
-          const entry=Array.from(desk.querySelectorAll('[data-action-id]')).find(b=>b.dataset.actionId===n.timeline.actionId);
+          const entry=Array.from(desk.querySelectorAll('[data-action-id]')).find(b=>b.dataset.recordId===n.timeline.actionId);
           if(entry){
             entry.focus();
             entry.scrollIntoView({block:'center',inline:'center'});
@@ -5269,6 +5303,10 @@
           detach.apply();
           Object.assign(old,r);
         }else state.records.push(r);
+        if(tab==='タイムライン'&&!archived(r)){
+          if(type==='人物'&&!old) revealLane([r.id]);
+          if(type==='行動') revealLane(members);
+        }
         if(type==='人物') who=r.id;
         if(type==='時点') when=r.id;
         if(type==='事件') incident=r.id;
@@ -5313,6 +5351,159 @@
     disposeDiagram=null;
   }
   notebook.addEventListener('close',stopDiagram);
+
+  // Column choices are local to this device and project, separate from the manuscript.
+  const lanePrefs=new Map();
+  function laneSettings(){
+    const key='hoshizu-lanes:'+activeProjectId;
+    if(!lanePrefs.has(key)){
+      let saved;
+      try{ saved=JSON.parse(localStorage.getItem(key)); }catch{}
+      const ids=Array.isArray(saved?.ids)?saved.ids:[];
+      const groups=Array.isArray(saved?.groups)?saved.groups.filter(g=>typeof g?.name==='string'&&Array.isArray(g.ids)):[];
+      lanePrefs.set(key,{ids,groups,save(){
+        try{ localStorage.setItem(key,JSON.stringify({ids:this.ids,groups:this.groups})); }
+        catch{ alert('表示設定を保存できません。今回はこの画面だけに反映します。'); }
+      }});
+    }
+    return lanePrefs.get(key);
+  }
+  function revealLane(ids){
+    const prefs=laneSettings();
+    if(!prefs.ids.length) return;
+    const available=new Set(rows('人物').map(p=>p.id));
+    const members=ids.filter(id=>available.has(id));
+    if(members.length&&!members.some(id=>prefs.ids.includes(id))){
+      prefs.ids.push(members[0]);
+      prefs.save();
+    }
+  }
+
+  function chooseLanes(people,actions,prefs,apply){
+    const dialog=el('dialog',document.body,null,'lane-dialog');
+    dialog.setAttribute('aria-label','表示する人物');
+    dialog.onclose=()=>dialog.remove();
+    el('h3',dialog,'表示する人物');
+    el('small',dialog,'列だけを絞り込みます。ノード自動生成は全員が対象です。');
+    const valid=new Set(people.map(p=>p.id));
+    const selected=new Set(prefs.ids.filter(id=>valid.has(id)));
+    const saved=el('div',dialog,null,'row saved');
+    function renderGroups(){
+      saved.replaceChildren();
+      saved.hidden=!prefs.groups.length;
+      for(const group of prefs.groups){
+        const pair=el('span',saved);
+        const ids=group.ids.filter(id=>valid.has(id));
+        const use=action(pair,group.name+'（'+ids.length+'）',()=>{
+          dialog.close();
+          apply(ids);
+        });
+        use.disabled=!ids.length;
+        const remove=action(pair,'×',()=>{
+          if(!confirm('「'+group.name+'」の表示セットを削除しますか？ 人物や行動は残ります。')) return;
+          prefs.groups=prefs.groups.filter(g=>g!==group);
+          prefs.save();
+          renderGroups();
+        });
+        remove.setAttribute('aria-label',group.name+' の表示セットを削除');
+      }
+    }
+    renderGroups();
+    const search=el('input',dialog);
+    search.type='search';
+    search.placeholder='人物名で検索';
+    search.setAttribute('aria-label',search.placeholder);
+    const shortcuts=el('div',dialog,null,'row');
+    const casts=actions.map(participants);
+    function include(ids){
+      for(const id of ids) if(valid.has(id)) selected.add(id);
+      refresh();
+    }
+    action(shortcuts,'行動あり',()=>{selected.clear();include(casts.flat());}).title='行動がある人物だけを選択';
+    const companions=action(shortcuts,'連携相手も追加',()=>{
+      include(casts.filter(ids=>ids.some(id=>selected.has(id))).flat());
+    });
+    action(shortcuts,'選択解除',()=>{selected.clear();refresh();});
+    const summary=el('small',dialog,null,'selection');
+    const list=el('div',dialog,null,'choices');
+    const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'');
+    const boxes=people.map(p=>{
+      const label=el('label',list);
+      const box=el('input',label);
+      box.type='checkbox';
+      box.value=p.id;
+      label.append(p.名前);
+      box.onchange=()=>{
+        if(box.checked) selected.add(p.id); else selected.delete(p.id);
+        refresh();
+      };
+      return {label,box,key:normalize(String(p.名前))};
+    });
+    const empty=el('small',list,'一致する人物がいません');
+    const groupName=el('input',dialog);
+    groupName.placeholder='表示セット名（任意）  例：港務部';
+    groupName.setAttribute('aria-label','表示セット名');
+    groupName.maxLength=40;
+    el('small',dialog,'名前を付けると、この端末で同じ組み合わせを呼び出せます。');
+    const footer=el('footer',dialog);
+    const count=el('small',footer);
+    count.setAttribute('aria-live','polite');
+    action(footer,'キャンセル',()=>dialog.close());
+    const submit=action(footer,'表示',()=>{
+      const ids=[...selected],name=groupName.value.trim();
+      if(name){
+        const existing=prefs.groups.find(g=>g.name===name);
+        if(existing&&!confirm('「'+name+'」の人物を入れ替えますか？')) return;
+        if(existing) existing.ids=ids;
+        else prefs.groups.push({name,ids});
+      }
+      dialog.close();
+      apply(ids);
+    },'primary');
+    function refresh(){
+      const term=normalize(search.value);
+      let matches=0;
+      for(const {label,box,key} of boxes){
+        box.checked=selected.has(box.value);
+        label.hidden=!key.includes(term);
+        if(!label.hidden) matches++;
+      }
+      empty.hidden=matches>0;
+      summary.textContent=selected.size?'選択中　'+people.filter(p=>selected.has(p.id)).map(p=>p.名前).join('・'):'表示したい人物を選んでください';
+      count.textContent=selected.size+' / '+people.length+' 人';
+      companions.disabled=!selected.size;
+      submit.disabled=!selected.size;
+      submit.textContent=groupName.value.trim()?'保存して表示':'表示';
+    }
+    search.oninput=()=>{list.scrollTop=0;refresh();};
+    groupName.oninput=refresh;
+    refresh();
+    dialog.showModal();
+  }
+  function timelineLanes(tools,people,actions){
+    const prefs=laneSettings();
+    const selected=new Set(prefs.ids);
+    const lanes=people.filter(p=>selected.has(p.id));
+    if(!lanes.length) prefs.ids=[];
+    if(people.length<2) return people;
+    const filtered=lanes.length>0&&lanes.length<people.length;
+    const reader=homeSession&&!homeSession.editing;
+    const bar=el('div',reader?desk:tools,null,'lane-tools');
+    function apply(ids){
+      prefs.ids=ids.length===people.length?[]:[...ids];
+      prefs.save();
+      const pane=desk.querySelector('.flow-window,.scroll');
+      const top=pane?.scrollTop||0;
+      if(reader) homeSession.viewChart('タイムライン');
+      else repaint();
+      const next=desk.querySelector('.flow-window,.scroll');
+      if(next) next.scrollTo(0,top);
+    }
+    action(bar,'人物を絞る'+(filtered?' '+lanes.length+'/'+people.length:''),
+      ()=>chooseLanes(people,actions,prefs,apply),filtered?'filtered':'');
+    if(filtered) action(bar,'全員表示',()=>apply([]),'clear');
+    return filtered?lanes:people;
+  }
 
   function timelineSwitch(tools){
     const group=el('div',tools,null,'timeline-switch');
@@ -5875,7 +6066,7 @@
   function jointLabel(view){
     return '連携 · '+participants(view.record).filter(id=>id!==view.人物).map(id=>name('人物',id)).join('・');
   }
-  function timelineDiagram(people,times,cells,sceneIds,scroll){
+  function timelineDiagram(lanes,times,cells,sceneIds,scroll){
     const guide=el('div',desk,null,'flow-key');
     el('span',guide,'↕ 同じ人物','vertical');
     el('span',guide,'┄ 同じ時点');
@@ -5883,13 +6074,13 @@
     el('span',guide,'━ 連携ノード','joint-label');
     el('span',guide,'丸をドラッグして接続');
     el('span',guide,'線を右クリック／タップ');
-    if(!people.length||!times.length){
+    if(!lanes.length||!times.length){
       el('p',desk,'人物と時点を追加すると、交わる場所の「＋」から行動を書き込めます。');
       return;
     }
     const pane=el('div',desk,null,'flow-window');
     const board=el('div',pane,null,'flow-grid');
-    board.style.setProperty('--people',people.length);
+    board.style.setProperty('--people',lanes.length);
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     board.append(svg);
     el('div',board,'時点 ／ 人物','axis person time corner');
@@ -5897,10 +6088,10 @@
     const nodes=new Map();
     const sequence=[];
     const positions=new Map();
-    const names=new Map(people.map(p=>[p.id,p.名前]));
+    const names=new Map(options('人物'));
     const previous=new Map();
     const groups=new Map();
-    for(const p of people){
+    for(const p of lanes){
       const head=el('div',board,null,'axis person');
       action(head,p.名前,()=>edit('人物',p));
     }
@@ -5911,7 +6102,7 @@
       const slot=[];
       slots.push(slot);
       let column=0;
-      for(const p of people){
+      for(const p of lanes){
         const cell=el('div',board,null,'flow-cell');
         const items=cells.get(JSON.stringify([p.id,t.id]))||[];
         const insert=()=>edit('行動',null,{人物:p.id,時点:t.id});
@@ -5941,6 +6132,7 @@
           addCertaintyDot(head,record,group.updates);
           const body=action(card,'',()=>edit('行動',record),'flow-entry');
           body.dataset.actionId=r.id;
+          body.dataset.recordId=record.id;
           body.title=p.名前+' ／ '+t.日時+'　'+(r.行動||'行動を編集');
           if(participants(record).length>1){
             card.classList.add('flow-joint');
@@ -6494,30 +6686,35 @@
       }
     }else if(tab==='タイムライン'){
       timelineSwitch(tools);
-      action(tools,'ノード自動生成',()=>previewTimeline(timelinePlan(people,times,actions)),'primary');
-      add(tools,'人物');add(tools,'時点');add(tools,'行動',{時点:when,人物:who});
+      const lanes=timelineLanes(tools,people,actions);
+      const visible=new Set(lanes.map(p=>p.id));
+      const lead=visible.has(who)?who:lanes[0]?.id;
+      const generate=lanes.length===people.length?'ノード自動生成':'ノード自動生成（全員）';
+      action(tools,generate,()=>previewTimeline(timelinePlan(people,times,actions)),'primary');
+      add(tools,'人物');add(tools,'時点');add(tools,'行動',{時点:when,人物:lead});
       action(tools,'＋ 連携ノード',()=>{
         if(people.length<2||!times.length) return alert('先に人物を2人以上と、時点を1つ以上登録してください。');
-        edit('行動',null,{時点:when,人物:who,joint:true});
+        edit('行動',null,{時点:when,人物:lead,joint:true});
       },'joint-add');
       const sceneIds=new Set(state.nodes.map(n=>n.id));
       const cells=new Map();
       for(const r of actions.flatMap(actionViews)){
+        if(!visible.has(r.人物)) continue;
         const key=JSON.stringify([r.人物,r.時点]);
         if(!cells.has(key)) cells.set(key,[]);
         cells.get(key).push(r);
       }
-      if(diagramMode){timelineDiagram(people,times,cells,sceneIds,scroll);return;}
+      if(diagramMode){timelineDiagram(lanes,times,cells,sceneIds,scroll);return;}
       el('p',desk,'セルを押して行動を記録。同じ時点で場所が複数あると警告します。気分は −3（低）〜 +3（高）です。');
       const table=el('table',el('div',desk,null,'scroll'));
       const header=el('tr',table);
       el('th',header,'作中の日時');
-      for(const p of people) action(el('th',header),p.名前,()=>edit('人物',p));
+      for(const p of lanes) action(el('th',header),p.名前,()=>edit('人物',p));
       for(const t of times){
         const row=el('tr',table), left=el('th',row);
         action(left,t.日時,()=>edit('時点',t));
         shift(left,times,t,state.records);
-        for(const p of people){
+        for(const p of lanes){
           const cell=el('td',row);
           const items=cells.get(JSON.stringify([p.id,t.id])) || [];
           if(new Set(items.map(r=>r.場所).filter(Boolean)).size>1) el('strong',cell,'⚠ 場所が重複','alert');
@@ -6526,6 +6723,7 @@
             if(participants(r.record).length>1) el('b',entry,jointLabel(r),'joint-label');
             entry.append([r.行動,r.場所,r.偽名|| (r.外見上の人物&&name('人物',r.外見上の人物))].filter(Boolean).join(' ／ ')||'編集');
             entry.dataset.actionId=r.id;
+            entry.dataset.recordId=r.record.id;
             if(sceneIds.has(r.シーン)) action(cell,'マップへ ↗',()=>showScene(r.シーン),'scene-jump');
           }
           add(cell,'行動',{人物:p.id,時点:t.id},'＋');

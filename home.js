@@ -1,6 +1,6 @@
 // Inlined inside the editor's startup function by server.go.
 const pocketMode=false;
-homeSession={editing:false,changed(){}};
+homeSession={editing:false,changed(){},viewChart};
 const library=el('section',document.body,null,'home-library');
 const page=el('div',library,null,'home-page');
 const bar=el('div',document.body,null,'home-bar');
