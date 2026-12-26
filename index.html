@@ -1432,6 +1432,7 @@
   let projects = [];        // [{id, name, updatedAt}]
   let activeProjectId = null;
   let state = { nodes: [], links: [], notes: [], relays: [], tokens: [], ideas: [], currentNodeId: null };
+  let homeSession = null; // Set only by the local companion server.
   let viewerMode = false; // read-only shared view (loaded from a #view= link)
   let history = [];        // undo stack (state snapshots)
   let future = [];         // redo stack
@@ -1657,6 +1658,7 @@
   }
 
   function saveProjectsList(){
+    if(homeSession){ homeSession.changed(); return; }
     localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
   }
 
@@ -2682,6 +2684,7 @@
     if(saveTimer === null) return;
     clearTimeout(saveTimer);
     saveTimer = null;
+    if(homeSession){ homeSession.changed(); return; }
     try{
       localStorage.setItem(graphKey(activeProjectId), JSON.stringify(state));
       const p = currentProject();
@@ -7127,7 +7130,7 @@
   document.getElementById('undoBtn').addEventListener('click', undo);
   document.getElementById('redoBtn').addEventListener('click', redo);
   window.addEventListener('keydown', (e)=>{
-    if(syncDialog.open || notebook.open || recordEditor.open || plot.open || guide.open || e.target.matches?.('input,textarea,select')) return;
+    if((homeSession && !homeSession.editing) || syncDialog.open || notebook.open || recordEditor.open || plot.open || guide.open || e.target.matches?.('input,textarea,select')) return;
     if((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z'){
       if(document.activeElement && document.activeElement.isContentEditable) return;
       e.preventDefault(); undo();
@@ -7185,6 +7188,7 @@
   window.addEventListener('hashchange', ()=> location.reload());
 
   (function startup(){
+    /* HOME_SERVER */
     if(location.hash==='#desktop-sync'&&location.protocol==='https:'){
       desktopSyncWindow();
       return;
@@ -7220,7 +7224,7 @@
       : result === 'current' ? '最新版です。'
       : result === 'offline' ? '更新を確認できませんでした。保存済みの版で起動しました。'
       : '自動更新には「星図.cmd」から起動してください。';
-  }else if('serviceWorker' in navigator){
+  }else if(location.protocol==='https:' && 'serviceWorker' in navigator){
     // Never interrupt an active editor. Navigation loads the latest available HTML.
     navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).catch(()=>{
       updateStatus.hidden = false;
