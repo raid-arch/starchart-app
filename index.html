@@ -945,8 +945,11 @@
   }
   .timeline-source::before{content:'タイムライン ↗';display:block;color:var(--star);font-size:12px;}
   .timeline-source:disabled::before{content:'同期対象外';color:var(--brass);}
-  svg.links path.timeline-edge{stroke:var(--star);stroke-dasharray:6 4;}
-  .link-label.timeline-edge:empty:not(:focus)::before{content:'時系列';color:var(--star);}
+  .timeline-source.shared{border-color:#57978f;}
+  .timeline-source.shared::before{content:'連携ノード ↗';color:#95e6d4;}
+  svg.links path.timeline-edge{stroke:var(--star);stroke-width:2.5;}
+  .link-label.timeline-edge{border-color:#577797;max-width:108px;font-size:12px;}
+  .link-label.timeline-edge:empty:not(:focus)::before{content:attr(data-viewpoint);color:var(--star);}
   #notebook .locations{height:360px;margin:15px;background:radial-gradient(var(--line) 1px,var(--void) 1px) 0 0/18px 18px;position:relative;cursor:crosshair;}
   #notebook .locations button{position:absolute;transform:translate(-50%,-50%);color:var(--brass);max-width:40%;}
   #recordEditor{width:min(540px,94vw);height:fit-content;max-height:88dvh;overflow:auto;padding:0 20px;scroll-padding-bottom:72px;}
@@ -987,16 +990,37 @@
     #notebook nav{display:flex;padding:4px;}
     #notebook main{padding:10px;}
   }
+  #notebook:has(.relation-window){width:96vw;height:95dvh;}
+  @media(max-width:1100px){
+    #notebook[open]:has(.relation-window){grid-template:54px auto minmax(0,1fr)/minmax(0,1fr);}
+    #notebook:has(.relation-window) nav{display:flex;padding:2px;}
+    #notebook main:has(.relation-window){padding:8px;}
+    #notebook .relation-info.hints{display:none;}
+  }
   #notebook main:has(.relation-window){display:flex;flex-direction:column;gap:10px;}
+  .relation-zoom{display:flex;gap:3px;align-items:center;margin-left:auto;}
+  #notebook .relation-zoom button{margin:0;font-size:14px;}
+  #notebook .relation-zoom .step{font-size:19px;line-height:1;padding:9px;width:39px;}
+  #notebook .relation-zoom .percent{min-width:65px;color:var(--star);}
+  #notebook .relation-zoom button:disabled{opacity:.45;}
+  @media(max-width:750px){
+    #notebook .relation-zoom{margin-left:0;}
+    #notebook main:has(.relation-window) .tools{gap:3px;}
+    #notebook main:has(.relation-window) .tools button{padding:7px;}
+  }
   .relation-window{
     overflow:auto;flex:1;min-height:260px;isolation:isolate;overscroll-behavior:contain;
-    background:radial-gradient(#52658048 1px,transparent 1px) 0 0/22px 22px,var(--void);
-    border:1px solid var(--line);border-radius:12px;
+    background:radial-gradient(#52658035 1px,transparent 1px) 0 0/24px 24px,var(--void);
+    border:1px solid var(--line);border-radius:12px;cursor:grab;overflow-anchor:none;
   }
   .relation-frame{position:relative;margin:auto;overflow:hidden;}
+  .relation-window.panning{cursor:grabbing;}
   .relation-board{position:absolute;top:0;left:0;transform-origin:top left;}
   #notebook main .relation-board svg{position:absolute;inset:0;height:100%;max-height:none;pointer-events:none;}
-  .relation-board .arc{fill:none;stroke-width:2.2;}
+  .relation-board .arc{fill:none;stroke-width:2.4;stroke-linecap:round;}
+  .relation-board .faded{opacity:.17;}
+  .relation-board .arc.lit{stroke-width:3.6;}
+  .relation-board .relation-person.lit{box-shadow:0 0 0 2px var(--accent),0 5px 20px #0008;}
   .relation-person{
     z-index:2;position:absolute;transform:translate(-50%,-50%);width:156px;height:60px;
     box-sizing:border-box;background:var(--panel-2);border:1px solid var(--accent);border-radius:14px;
@@ -1006,7 +1030,7 @@
   #notebook .relation-person button{margin:0;background:none;border:0;touch-action:none;}
   #notebook .person-body{
     display:flex;align-items:center;gap:9px;width:100%;height:100%;padding:0 14px 0 10px;
-    font-size:15px;font-weight:600;text-align:left;cursor:grab;border-radius:13px;
+    font-size:17px;font-weight:650;line-height:1.35;letter-spacing:0;text-align:left;cursor:grab;border-radius:13px;
   }
   #notebook .person-body:active{cursor:grabbing;}
   #notebook .person-body b{
@@ -1021,13 +1045,15 @@
   #notebook .relation-person .relation-port:hover{background:var(--accent);color:var(--void);}
   #notebook .relation-board .relation-label{
     position:absolute;transform:translate(-50%,-50%);margin:0;max-width:142px;
-    background:var(--panel);color:var(--accent);border-color:var(--accent);font-size:14px;
-    padding:5px 10px;border-radius:12px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+    background:var(--panel);color:var(--accent);border-color:var(--accent);font-size:16px;
+    font-weight:600;line-height:22px;letter-spacing:0;box-shadow:0 0 0 3px var(--void);
+    padding:5px 10px;border-radius:10px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
   }
   #notebook .relation-label:hover,#notebook .relation-label:focus-visible{z-index:4;outline:2px solid var(--accent);}
   #notebook .relation-board .arc-hit{fill:none;stroke:transparent;stroke-width:16px;pointer-events:stroke;cursor:pointer;}
   .relation-board .arc-hit:hover+.arc{stroke-width:4;}
-  .relation-info{color:var(--ink-dim);font-size:13px;}
+  .relation-info{color:var(--ink-dim);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .relation-info.active{color:var(--ink);}
   /* Notebook timeline. Keep the column and row labels visible while panning. */
   #notebook .timeline-switch{display:flex;background:var(--void);padding:2px;border-radius:10px;}
   #notebook .timeline-switch button{margin:0;border:0;background:none;color:var(--ink-dim);}
@@ -4221,7 +4247,7 @@
 
       if(n.timeline && !n.collapsed){
         const source=document.createElement('button');
-        source.className='timeline-source';
+        source.className=n.timeline.shared?'timeline-source shared':'timeline-source';
         source.textContent=n.timeline.summary;
         source.disabled=!!n.timeline.inactive;
         source.title=source.disabled?'同期対象外':'タイムラインの行動を表示';
@@ -4615,7 +4641,10 @@
       // -- editable in the normal app, read-only in a shared viewer link
       const labelEl = document.createElement('div');
       labelEl.className = l.timeline ? 'link-label timeline-edge' : 'link-label';
-      if(l.timeline) labelEl.title='条件を記入すると手動の接続に変わります';
+      if(l.timeline){
+        labelEl.dataset.viewpoint=l.viewpoint||'時系列';
+        labelEl.title=labelEl.dataset.viewpoint+'　条件を記入すると手動の接続に変わります';
+      }
       labelEl.spellcheck = false;
       labelEl.textContent = l.label || '';
       labelEl.style.left = midx+'px';
@@ -4633,6 +4662,7 @@
         if(val !== labelEl.dataset.before){
           pushHistory();
           delete l.timeline;
+          delete l.viewpoint;
           path.classList.remove('timeline-edge');
           labelEl.classList.remove('timeline-edge');
           labelEl.removeAttribute('title');
@@ -6174,7 +6204,7 @@
   }
 
   // Keep the source as a separate memo. Draft prose and plot order belong to the author.
-  function timelinePlan(people,times,actions){
+  function timelinePlan(people,times,actions,sequence=true){
     const byId=new Map(state.nodes.map(n=>[n.id,n]));
     const generated=new Map(state.nodes.filter(n=>n.timeline).map(n=>[n.timeline.actionId,n]));
     const names=new Map(people.map(p=>[p.id,p.名前]));
@@ -6201,7 +6231,7 @@
         id:uid(), title, text:'', type:'event', stars:0, x:0, y:0,
         tokenIds:[], clues:[], enemyStats:'', linkTo:null, collapsed:false
       };
-      const item={record,node,title,summary,isNew:!previous};
+      const item={record,node,title,summary,members,isNew:!previous};
       entries.push(item);
       usedTimes.add(record.時点);
       for(const id of members){
@@ -6211,39 +6241,70 @@
       }
     }
     const columns=times.filter(t=>usedTimes.has(t.id));
+    const order=new Map(columns.map((t,i)=>[t.id,i]));
+    // Same order as the stacks in the timeline. A shared event waits for
+    // every participant and advances all their viewpoints together.
+    entries.sort((a,b)=>order.get(a.record.時点)-order.get(b.record.時点));
+    const cursor=new Map();
+    let startCol=0,nextCol=0,lastTime;
+    for(const item of entries){
+      if(lastTime!==item.record.時点){
+        lastTime=item.record.時点;
+        startCol=nextCol;
+      }
+      item.col=sequence?Math.max(startCol,...item.members.map(id=>cursor.get(id)||0)):startCol;
+      nextCol=Math.max(nextCol,item.col+1);
+      for(const id of item.members) cursor.set(id,item.col+1);
+    }
+    // Keep co-participants in adjacent rows when unrelated viewpoints are interleaved.
     const tracks=[];
-    for(const p of people){
+    const remaining=new Set(people.filter(p=>lanes.get(p.id).size).map(p=>p.id));
+    const byPerson=new Map(people.map(p=>[p.id,p]));
+    const next=[];
+    while(remaining.size){
+      const id=next.pop()||remaining.values().next().value;
+      if(!remaining.delete(id)) continue;
+      const p=byPerson.get(id);
       const lane=lanes.get(p.id);
-      if(!lane.size) continue;
+      const partners=new Set();
       const cells=[];
       let prior=[];
-      columns.forEach((t,col)=>{
+      columns.forEach(t=>{
         const items=lane.get(t.id);
         if(!items) return;
-        // Parallel actions share a column. Never infer an order inside a time slot.
-        for(const a of prior) for(const b of items) edges.push([a.node.id,b.node.id]);
-        prior=items;
-        cells.push({col,time:t.日時,items});
+        for(const item of items) for(const member of item.members){
+          if(remaining.has(member)) partners.add(member);
+        }
+        for(const batch of sequence?items.map(item=>[item]):[items]){
+          for(const a of prior) for(const b of batch) edges.push([a.node.id,b.node.id,p.名前]);
+          prior=batch;
+          cells.push({time:t.日時,items:batch});
+        }
       });
-      tracks.push({person:p.名前,cells});
+      tracks.push({id:p.id,person:p.名前,cells});
+      next.push(...Array.from(partners).reverse());
     }
-    const order=new Map(columns.map((t,i)=>[t.id,i]));
-    entries.sort((a,b)=>order.get(a.record.時点)-order.get(b.record.時点));
     const active=new Set(entries.map(item=>item.node.id));
     const stale=state.nodes.filter(n=>n.timeline&&!active.has(n.id));
     const links=state.links.filter(l=>!l.timeline);
     const fixed=new Set(links.map(l=>edgeKey(l.from,l.to)));
     const automatic=new Map(state.links.filter(l=>l.timeline).map(l=>[edgeKey(l.from,l.to),l]));
-    for(const [from,to] of edges){
+    const added=new Map();
+    for(const [from,to,person] of edges){
       const k=edgeKey(from,to);
       if(fixed.has(k)) continue;
-      fixed.add(k);
-      links.push(automatic.get(k)||{id:uid(),from,to,label:'',timeline:true});
+      if(added.has(k)){
+        added.get(k).viewpoint+='・'+person;
+        continue;
+      }
+      const link={...(automatic.get(k)||{id:uid(),from,to,label:'',timeline:true}),viewpoint:person};
+      links.push(link);
+      added.set(k,link);
     }
-    return {tracks,entries,links,manual,skipped,stale};
+    return {tracks,entries,links,manual,skipped,stale,sequence,people,times,actions};
   }
 
-  function previewTimeline(plan){
+  function previewTimeline(plan,realign=false){
     stopDiagram();
     desk.replaceChildren();
     desk.scrollTop=0;
@@ -6255,11 +6316,20 @@
     submit.disabled=!entries.length && !stale.some(n=>!n.timeline.inactive);
     el('h3',desk,'人物別ノードのプレビュー');
     el('p',desk,'新規 '+added+' 件　既存 '+(entries.length-added)+' 件　自動接続 '+links.filter(l=>l.timeline).length+' 本');
+    const jointCount=entries.filter(item=>item.members.length>1).length;
+    if(jointCount) el('p',desk,'連携 '+jointCount+' 件　参加者の視点が合流し、その先の行動で再び分かれます。');
     if(manual) el('p',desk,'手動でシーンを指定した行動 '+manual+' 件は対象外です。');
     if(skipped) el('p',desk,'人物または時点が無効な行動 '+skipped+' 件は対象外です。');
+    const mode=el('label',el('div',desk),null,'timeline-align');
+    const sequence=el('input',mode);
+    sequence.type='checkbox';
+    sequence.checked=plan.sequence;
+    mode.append('同じ時点でも、同じ人物の行動は上から順につなぐ');
+    sequence.onchange=()=>previewTimeline(timelinePlan(plan.people,plan.times,plan.actions,sequence.checked),align.checked);
     const label=el('label',desk,null,'timeline-align');
     const align=el('input',label);
     align.type='checkbox';
+    align.checked=realign;
     label.append('手動で移動した生成ノードも並べ直す');
     label.hidden=!entries.some(({node})=>timelineMoved(node));
     if(stale.length) el('p',desk,'対象外になった生成ノード '+stale.length+' 件は残し、自動の線だけを外します。','alert');
@@ -6267,7 +6337,7 @@
       el('p',desk,'対象の行動がありません。タイムラインの「＋」から行動を登録してください。');
       return;
     }
-    el('p',desk,'左から時点順に並べ、同じ人物の行動をつなぎます。連携ノードは参加者全員の流れが合流する1シーンになります。手書きの本文と変更したタイトル、本文の順番は保持します。');
+    el('p',desk,'左から時点順に、視点ごとに行を分けて配置します。連携ノードは各参加者のプレビューに表示され、マップでは1つになります。手書きの本文と変更したタイトル、本文の順番は保持します。');
     for(const track of tracks){
       const line=el('section',desk,null,'timeline-lane');
       el('h3',line,track.person);
@@ -6293,10 +6363,10 @@
     const {entries,tracks,links,stale}=plan;
     const pinned=new Set(entries.filter(({node})=>!realign&&timelineMoved(node)).map(({node})=>node.id));
     for(const n of stale) n.timeline.inactive=true;
-    for(const {record,node,title,summary,isNew} of entries){
+    for(const {record,node,title,summary,members,isNew} of entries){
       if(isNew) state.nodes.push(node);
       if(!isNew && node.title===node.timeline.title) node.title=title;
-      node.timeline={actionId:record.id,title,summary,x:node.timeline?.x,y:node.timeline?.y};
+      node.timeline={actionId:record.id,title,summary,shared:members.length>1,x:node.timeline?.x,y:node.timeline?.y};
       record.シーン=node.id;
     }
     state.links=links;
@@ -6306,36 +6376,48 @@
     // Measure the actual cards at the current font size in one layout pass.
     render({deferEdges:true});
     const heights=new Map(state.nodes.map(n=>[n.id,nodeElements.get(n.id).offsetHeight]));
-    const step=Math.max(nodeWidth(),230)+100;
+    const step=Math.max(nodeWidth(),230)+126;
     let start=80;
     for(const n of [...state.nodes,...state.notes,...state.relays]){
       if(!n.timeline) start=Math.max(start,n.x+step);
     }
-    const obstacles=state.nodes.filter(n=>pinned.has(n.id)||n.timeline?.inactive).sort((a,b)=>a.y-b.y);
-    let top=70;
-    const gap=32;
-    const placed=new Set();
+    // Place each viewpoint on a fixed centre line, regardless of card height.
+    // A shared card belongs between the participating rows, only once.
+    const gap=42;
+    const centers=new Map();
+    let top=60;
     for(const track of tracks){
-      let bottom=top;
-      for(const {col,items} of track.cells){
-        let y=top;
-        for(const {node} of items){
-          if(placed.has(node.id)) continue;
-          placed.add(node.id);
-          if(!pinned.has(node.id)){
-            node.x=node.timeline.x=start+col*step;
-            for(const other of obstacles){
-              if(Math.abs(other.x-node.x)>=nodeWidth()+gap) continue;
-              if(y+heights.get(node.id)+gap<=other.y) break;
-              y=Math.max(y,other.y+heights.get(other.id)+gap);
-            }
-            node.y=node.timeline.y=y;
-          }
-          y+=heights.get(node.id)+gap;
-        }
-        bottom=Math.max(bottom,y);
+      let size=0;
+      for(const {items} of track.cells){
+        const cellHeight=items.reduce((h,item)=>h+heights.get(item.node.id)+gap,0)-gap;
+        size=Math.max(size,cellHeight);
       }
-      top=bottom+gap;
+      centers.set(track.id,top+size/2);
+      top+=size+gap;
+    }
+    const columns=new Map();
+    for(const {node,col,members} of entries){
+      if(pinned.has(node.id)) continue;
+      if(!columns.has(col)) columns.set(col,[]);
+      const mid=members.reduce((sum,id)=>sum+centers.get(id),0)/members.length;
+      columns.get(col).push({node,mid});
+    }
+    const obstacles=state.nodes.filter(n=>pinned.has(n.id)||n.timeline?.inactive).sort((a,b)=>a.y-b.y);
+    for(const [col,column] of columns){
+      const x=start+col*step;
+      const blocked=obstacles.filter(n=>Math.abs(n.x-x)<nodeWidth()+gap);
+      let bottom=60;
+      for(const {node,mid} of column.sort((a,b)=>a.mid-b.mid)){
+        const h=heights.get(node.id);
+        let y=Math.max(bottom,Math.round(mid-h/2));
+        for(const other of blocked){
+          if(y+h+gap<=other.y) break;
+          y=Math.max(y,other.y+heights.get(other.id)+gap);
+        }
+        node.x=node.timeline.x=x;
+        node.y=node.timeline.y=y;
+        bottom=y+h+gap;
+      }
     }
     for(const {node} of entries){
       const element=nodeElements.get(node.id);
@@ -6355,7 +6437,50 @@
     }
   }
 
-  let relationsList=false, relationFocus='', fitRelations=true;
+  let relationsList=false, relationFocus='', relationZoom=1;
+  // Put a hub in the middle, then keep linked neighbours together on each ring.
+  function relationLayout(cast,edges){
+    const peers=new Map(cast.map(p=>[p.id,new Set()]));
+    for(const r of edges){
+      if(r.人物===r.相手) continue;
+      peers.get(r.人物).add(r.相手);
+      peers.get(r.相手).add(r.人物);
+    }
+    const ranked=cast.slice().sort((a,b)=>peers.get(b.id).size-peers.get(a.id).size);
+    const hub=relationFocus||ranked[0].id;
+    const rest=new Set(ranked.map(p=>p.id));
+    const positions=new Map();
+    if(cast.length===1||cast.length>=4){
+      rest.delete(hub);
+      positions.set(hub,{x:0,y:0});
+    }
+    let layer=0;
+    while(rest.size){
+      layer++;
+      const n=Math.min(rest.size,layer*8);
+      let last;
+      for(let i=0;i<n;i++){
+        const ids=[...rest];
+        // Start at an end of a chain so a central neighbour doesn't split the chain.
+        const next=ids.find(id=>peers.get(last)?.has(id))
+          ||ids.find(id=>peers.get(hub).has(id)&&peers.get(id).size===2)
+          ||ids.find(id=>peers.get(hub).has(id))||ids[0];
+        const angle=2*Math.PI*i/n+(n===2?Math.PI:n%2?-Math.PI/2:Math.PI/n-Math.PI/2);
+        positions.set(next,{x:Math.cos(angle)*layer,y:Math.sin(angle)*layer});
+        rest.delete(next);
+        last=next;
+      }
+    }
+    const rings=Math.max(1,layer);
+    const wide=cast.length>=8;
+    const rx=wide?410:315,ry=wide?260:200;
+    const width=rx*rings*2+224,height=ry*rings*2+120;
+    for(const pt of positions.values()){
+      pt.x=Math.round(width/2+pt.x*rx);
+      pt.y=Math.round(height/2+pt.y*ry);
+    }
+    return {width,height,positions};
+  }
   function relationshipView(people,tools,scroll){
     const all=rows('関係');
     const peopleById=new Map(people.map(p=>[p.id,p]));
@@ -6385,18 +6510,23 @@
     const edges=selected.filter(r=>peopleById.has(r.人物)&&peopleById.has(r.相手));
     const shown=new Set(edges.flatMap(r=>[r.人物,r.相手]));
     const cast=people.filter(p=>!relationFocus||p.id===relationFocus||shown.has(p.id));
-    const fit=action(tools,fitRelations?'原寸表示':'全体表示',()=>{
-      fitRelations=!fitRelations;
-      fit.textContent=fitRelations?'原寸表示':'全体表示';
-      resize();
-    });
     const reset=action(tools,'自動配置に戻す',()=>{
       if(confirm('相関図の人物を自動配置に戻しますか？')) commit(()=>{for(const p of cast) delete p.relationPosition;});
     });
     reset.disabled=!cast.some(p=>p.relationPosition);
-    el('div',desk,'人物をドラッグして移動　／　＋を相手へドラッグして関係を追加　／　関係名を押して編集','relation-info');
+    const zoom=el('div',homeSession&&!homeSession.editing?desk:tools,null,'relation-zoom');
+    const minus=action(zoom,'−',()=>magnify(scale-.2),'step');
+    minus.setAttribute('aria-label','相関図を縮小');
+    const pct=action(zoom,'100%',()=>magnify(1),'percent');
+    pct.title='原寸表示に戻す';
+    const plus=action(zoom,'＋',()=>magnify(scale+.2),'step');
+    plus.setAttribute('aria-label','相関図を拡大');
+    const fit=action(zoom,'全体表示',()=>magnify(0));
+    const hint='人物にカーソルを合わせて関係を強調　／　＋を相手へドラッグして追加　／　関係名を押して編集';
+    const info=el('div',desk,hint,'relation-info hints');
     if(edges.length!==selected.length) el('div',desk,'没案・削除済みの人物に関わる記録は「一覧」で編集できます。','relation-info');
     const pane=el('div',desk,null,'relation-window');
+    pane.dataset.focus=relationFocus;
     const frame=el('div',pane,null,'relation-frame');
     const board=el('div',frame,null,'relation-board');
     function graphic(tag,parent,attrs={}){
@@ -6412,21 +6542,28 @@
       const marker=graphic('marker',defs,{id:'relation-arrow-'+i,markerWidth:10,markerHeight:10,refX:9,refY:5,orient:'auto',markerUnits:'userSpaceOnUse'});
       graphic('path',marker,{d:'M0 0 L10 5 L0 10 Z',fill:color});
     });
-    const count=cast.length;
-    const compact=pane.clientWidth<600;
-    const width=Math.max(compact?560:860,Math.ceil(count/2)*218);
-    const height=Math.max(compact?610:490,Math.ceil(count/3)*180);
+    const {width,height,positions}=relationLayout(cast,edges);
     board.style.width=width+'px';
     board.style.height=height+'px';
     let scale=1;
+    function magnify(value){
+      const cx=pane.scrollWidth<=pane.clientWidth?width/2:(pane.scrollLeft+pane.clientWidth/2)/scale;
+      const cy=pane.scrollHeight<=pane.clientHeight?height/2:(pane.scrollTop+pane.clientHeight/2)/scale;
+      relationZoom=value===0?0:Math.max(.4,Math.min(2,Math.round(value*10)/10));
+      resize();
+      pane.scrollTo(cx*scale-pane.clientWidth/2,cy*scale-pane.clientHeight/2);
+    }
     function resize(){
-      const fitScale=Math.min(1,pane.clientWidth/width,pane.clientHeight/height);
-      fit.disabled=fitScale===1;
-      scale=fitRelations?fitScale:1;
-      frame.style.marginTop=Math.max(0,(pane.clientHeight-height*scale)/2)+'px';
+      if(!pane.clientWidth||!pane.clientHeight) return;
+      scale=relationZoom||Math.min(1,pane.clientWidth/width,pane.clientHeight/height);
+      pct.textContent=Math.round(scale*100)+'%';
+      minus.disabled=scale<=.4;
+      plus.disabled=scale>=2;
+      fit.disabled=!relationZoom;
       frame.style.width=width*scale+'px';
       frame.style.height=height*scale+'px';
-      board.style.transform='scale('+scale+')';
+      frame.style.marginTop=Math.max(0,Math.floor((pane.clientHeight-height*scale)/2))+'px';
+      board.style.transform=scale===1?'none':'scale('+scale+')';
     }
     const observer=new ResizeObserver(resize);
     observer.observe(pane);
@@ -6440,13 +6577,9 @@
     function clamp(x,y){
       return {x:Math.max(100,Math.min(width-100,x)),y:Math.max(70,Math.min(height-70,y))};
     }
-    cast.forEach((p,i)=>{
-      const angle=2*Math.PI*i/count+(count===2?Math.PI:-Math.PI/2);
+    cast.forEach(p=>{
       const pos=p.relationPosition;
-      const pt=Number.isFinite(pos?.x)&&Number.isFinite(pos?.y)?clamp(pos.x*width,pos.y*height):{
-        x:width/2+(count===1?0:Math.cos(angle)*(width/2-118)),
-        y:height/2+(count===1?0:Math.sin(angle)*(height/2-80))
-      };
+      const pt=Number.isFinite(pos?.x)&&Number.isFinite(pos?.y)?clamp(pos.x*width,pos.y*height):positions.get(p.id);
       const card=el('div',board,null,'relation-person');
       card.style.setProperty('--accent',palette[colors.get(p.id)]);
       card.dataset.personId=p.id;
@@ -6484,7 +6617,7 @@
       });
       const group=groups.get(crossKey(r.人物,r.相手));
       const lane=group.indexOf(r)-(group.length-1)/2;
-      const bend=lane*110*(r.人物<r.相手?1:-1);
+      const bend=lane*96*(r.人物<r.相手?1:-1);
       return {a:points.get(r.人物),b:points.get(r.相手),label,hit,path,bend};
     });
     function anchor(p,c){
@@ -6492,50 +6625,106 @@
       const k=1/Math.max(Math.abs(dx)/(dx>0?96:82),Math.abs(dy)/35,0.001);
       return {x:p.x+dx*k,y:p.y+dy*k};
     }
-    for(const edge of arcs) edge.halfWidth=edge.label.offsetWidth/2;
+    for(const edge of arcs){
+      edge.halfWidth=edge.label.offsetWidth/2;
+      edge.halfHeight=edge.label.offsetHeight/2;
+    }
     const span=({a,b})=>Math.hypot(a.x-b.x,a.y-b.y);
     function draw(){
       for(const p of points.values()) place(p.card,p.x,p.y);
-      // Give short connections first choice, then slide longer labels along the curve.
-      const occupied=Array.from(points.values(),p=>({x:p.x,y:p.y,w:90,h:32}));
-      for(const {a,b,label,hit,path,bend,halfWidth} of arcs.sort((u,v)=>span(u)-span(v))){
-        const putLabel=(x,y)=>{
-          occupied.push({x,y,w:halfWidth,h:16});
-          place(label,x,y);
-        };
+      // Reserve all arrowheads before placing the labels.
+      const occupied=Array.from(points.values(),p=>({x:p.x+6,y:p.y,w:88,h:32}));
+      const wire=[];
+      for(const arc of arcs){
+        const {a,b,hit,path,bend}=arc;
         const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
         let d;
         if(len<1){
           const sign=a.y>height/2?-1:1;
           const y=a.y+sign*(110+Math.abs(bend));
           d=`M${a.x-40} ${a.y+sign*30} C${a.x-115} ${y},${a.x+115} ${y},${a.x+40} ${a.y+sign*35}`;
-          putLabel(a.x,a.y+sign*(92+Math.abs(bend)*.75));
+          arc.at=()=>({x:a.x,y:a.y+sign*(92+Math.abs(bend)*.75)});
         }else{
           const c={x:(a.x+b.x)/2-dy/len*bend,y:(a.y+b.y)/2+dx/len*bend};
           const start=anchor(a,c), end=anchor(b,c);
           d=`M${start.x} ${start.y} Q${c.x} ${c.y} ${end.x} ${end.y}`;
           const at=(u,v,w,t)=>(1-t)**2*u+2*t*(1-t)*v+t*t*w;
-          let best;
-          for(const t of [.5,.35,.65,.2,.8,.1,.9]){
-            const x=at(start.x,c.x,end.x,t),y=at(start.y,c.y,end.y,t);
-            let overlap=0;
-            for(const p of occupied){
-              const w=Math.max(0,p.w+halfWidth+6-Math.abs(p.x-x));
-              const h=Math.max(0,p.h+19-Math.abs(p.y-y));
-              overlap+=w*h;
-            }
-            if(!best||best.overlap>overlap) best={x,y,overlap};
-            if(!overlap) break;
+          arc.at=t=>({x:at(start.x,c.x,end.x,t),y:at(start.y,c.y,end.y,t)});
+          occupied.push({...end,w:14,h:14});
+          if(arcs.length<=100){
+            for(let i=1;i<12;i++) wire.push({...arc.at(i/12),arc});
           }
-          putLabel(best.x,best.y);
         }
         path.setAttribute('d',d);
         hit.setAttribute('d',d);
+      }
+      // Prefer midpoints unless a label would hide a card, arrow or other line.
+      for(const arc of arcs.sort((u,v)=>span(v)-span(u))){
+        const {halfWidth:w,halfHeight:h}=arc;
+        let best;
+        for(const t of [.5,.45,.55,.4,.6,.35,.65,.3,.7,.25,.75,.2,.8,.15,.85]){
+          const point=arc.at(t);
+          const x=Math.round(point.x),y=Math.round(point.y);
+          let cost=Math.abs(t-.5)*60;
+          for(const p of occupied){
+            const dx=w+p.w+9-Math.abs(p.x-x),dy=h+p.h+8-Math.abs(p.y-y);
+            if(dx>0&&dy>0) cost+=dx*dy*(p.label?10:1);
+          }
+          for(const p of wire){
+            if(p.arc!==arc&&Math.abs(p.x-x)<w+6&&Math.abs(p.y-y)<h+6) cost+=90;
+          }
+          if(!best||cost<best.cost) best={x,y,cost};
+          if(!cost) break;
+        }
+        occupied.push({x:best.x,y:best.y,w,h,label:true});
+        place(arc.label,best.x,best.y);
       }
     }
     draw();
     const preview=graphic('path',svg,{class:'arc',stroke:'var(--brass)','stroke-dasharray':'5 5'});
     let drag=null, suppress=false;
+    function highlight(person,edge){
+      const active=new Set();
+      if(person) active.add(person);
+      for(const arc of arcs){
+        const match=edge===arc||arc.a===person||arc.b===person;
+        if(match){active.add(arc.a);active.add(arc.b);}
+        for(const el of [arc.path,arc.label]){
+          el.classList.toggle('lit',match);
+          el.classList.toggle('faded',!!(person||edge)&&!match);
+        }
+      }
+      for(const pt of points.values()){
+        pt.card.classList.toggle('faded',active.size>0&&!active.has(pt));
+        pt.card.classList.toggle('lit',pt===person||!!edge&&active.has(pt));
+      }
+      info.textContent=edge?edge.label.title.replace(/\n/g,'　／　'):hint;
+      info.classList.toggle('active',!!edge);
+    }
+    function watch(el,person,edge){
+      el.onpointerenter=e=>{if(e.pointerType==='mouse'&&!drag) highlight(person,edge);};
+      el.onpointerleave=()=>highlight();
+      el.onfocusin=()=>highlight(person,edge);
+      el.onfocusout=()=>highlight();
+    }
+    for(const pt of points.values()) watch(pt.card,pt);
+    for(const arc of arcs){
+      watch(arc.label,null,arc);
+      watch(arc.hit,null,arc);
+    }
+    let pan;
+    pane.onpointerdown=e=>{
+      if(e.button!==0||e.pointerType!=='mouse'||e.target.closest('.relation-person,.relation-label,.arc-hit')) return;
+      const bounds=pane.getBoundingClientRect();
+      if(e.clientX>=bounds.left+pane.clientWidth||e.clientY>=bounds.top+pane.clientHeight) return;
+      pan={id:e.pointerId,x:pane.scrollLeft+e.clientX,y:pane.scrollTop+e.clientY};
+      pane.setPointerCapture(e.pointerId);
+      pane.classList.add('panning');
+    };
+    pane.onpointermove=e=>{
+      if(pan?.id===e.pointerId) pane.scrollTo(pan.x-e.clientX,pan.y-e.clientY);
+    };
+    pane.onlostpointercapture=()=>{pan=null;pane.classList.remove('panning');};
     board.addEventListener('click',e=>{
       if(suppress&&e.detail){e.preventDefault();e.stopPropagation();}
     },true);
@@ -6554,6 +6743,7 @@
       if(drag?.pointer!==e.pointerId) return;
       const dx=e.clientX-drag.startX, dy=e.clientY-drag.startY;
       if(!drag.active&&Math.hypot(dx,dy)<5) return;
+      if(!drag.active) highlight();
       drag.active=true;
       const pt=drag.pt;
       if(drag.link){
@@ -6603,12 +6793,16 @@
       notebook.removeEventListener('cancel',escape);
       window.removeEventListener('blur',cancel);
     };
-    if(scroll){pane.scrollLeft=scroll.left;pane.scrollTop=scroll.top;}
+    if(scroll&&scroll.focus===relationFocus) pane.scrollTo(scroll.left,scroll.top);
+    else{
+      const center=points.get(relationFocus)||(cast.length<4&&pane.clientWidth<width?points.get(cast[0].id):null)||{x:width/2,y:height/2};
+      pane.scrollTo(center.x*scale-pane.clientWidth/2,center.y*scale-pane.clientHeight/2);
+    }
   }
 
   function repaint(){
     const lastChart=desk.querySelector('.relation-window');
-    const chartScroll=lastChart&&{left:lastChart.scrollLeft,top:lastChart.scrollTop};
+    const chartScroll=lastChart&&{left:lastChart.scrollLeft,top:lastChart.scrollTop,focus:lastChart.dataset.focus};
     const previousPane=desk.querySelector('.flow-window');
     const scroll=previousPane&&{left:previousPane.scrollLeft,top:previousPane.scrollTop};
     stopDiagram();
