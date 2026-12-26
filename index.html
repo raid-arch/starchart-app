@@ -964,6 +964,47 @@
     #notebook nav{display:flex;padding:4px;}
     #notebook main{padding:10px;}
   }
+  #notebook main:has(.relation-window){display:flex;flex-direction:column;gap:10px;}
+  .relation-window{
+    overflow:auto;flex:1;min-height:260px;isolation:isolate;overscroll-behavior:contain;
+    background:radial-gradient(#52658048 1px,transparent 1px) 0 0/22px 22px,var(--void);
+    border:1px solid var(--line);border-radius:12px;
+  }
+  .relation-frame{position:relative;margin:auto;overflow:hidden;}
+  .relation-board{position:absolute;top:0;left:0;transform-origin:top left;}
+  #notebook main .relation-board svg{position:absolute;inset:0;height:100%;max-height:none;pointer-events:none;}
+  .relation-board .arc{fill:none;stroke-width:2.2;}
+  .relation-person{
+    z-index:2;position:absolute;transform:translate(-50%,-50%);width:156px;height:60px;
+    box-sizing:border-box;background:var(--panel-2);border:1px solid var(--accent);border-radius:14px;
+    box-shadow:0 5px 14px #0005;touch-action:none;
+  }
+  .relation-person.moving,.relation-person.receiving{outline:3px solid var(--brass);z-index:3;}
+  #notebook .relation-person button{margin:0;background:none;border:0;touch-action:none;}
+  #notebook .person-body{
+    display:flex;align-items:center;gap:9px;width:100%;height:100%;padding:0 14px 0 10px;
+    font-size:15px;font-weight:600;text-align:left;cursor:grab;border-radius:13px;
+  }
+  #notebook .person-body:active{cursor:grabbing;}
+  #notebook .person-body b{
+    flex:none;display:grid;place-items:center;border-radius:50%;width:34px;height:34px;
+    background:var(--accent);color:var(--void);font-size:17px;
+  }
+  .person-body span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+  #notebook .relation-person .relation-port{
+    position:absolute;right:-14px;top:15px;width:28px;height:28px;padding:0;border-radius:50%;
+    cursor:crosshair;background:var(--void);border:1px solid var(--accent);color:var(--accent);font-size:17px;
+  }
+  #notebook .relation-person .relation-port:hover{background:var(--accent);color:var(--void);}
+  #notebook .relation-board .relation-label{
+    position:absolute;transform:translate(-50%,-50%);margin:0;max-width:142px;
+    background:var(--panel);color:var(--accent);border-color:var(--accent);font-size:14px;
+    padding:5px 10px;border-radius:12px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+  }
+  #notebook .relation-label:hover,#notebook .relation-label:focus-visible{z-index:4;outline:2px solid var(--accent);}
+  #notebook .relation-board .arc-hit{fill:none;stroke:transparent;stroke-width:16px;pointer-events:stroke;cursor:pointer;}
+  .relation-board .arc-hit:hover+.arc{stroke-width:4;}
+  .relation-info{color:var(--ink-dim);font-size:13px;}
   /* Notebook timeline. Keep the column and row labels visible while panning. */
   #notebook .timeline-switch{display:flex;background:var(--void);padding:2px;border-radius:10px;}
   #notebook .timeline-switch button{margin:0;border:0;background:none;color:var(--ink-dim);}
@@ -5544,7 +5585,260 @@
     }
   }
 
+  let relationsList=false, relationFocus='', fitRelations=true;
+  function relationshipView(people,tools,scroll){
+    const all=rows('関係');
+    const peopleById=new Map(people.map(p=>[p.id,p]));
+    if(!peopleById.has(relationFocus)) relationFocus='';
+    const selected=all.filter(r=>!relationFocus||r.人物===relationFocus||r.相手===relationFocus);
+    const toggle=el('div',tools,null,'timeline-switch');
+    for(const [list,label] of [[false,'相関図'],[true,'一覧']]){
+      const button=action(toggle,label,()=>{relationsList=list;repaint();});
+      button.setAttribute('aria-pressed',String(list===relationsList));
+    }
+    add(tools,'関係',{人物:relationFocus});
+    add(tools,'人物');
+    picker(tools,'人物',relationFocus,'全員表示',id=>relationFocus=id).setAttribute('aria-label','人物で絞り込み');
+    if(relationsList){
+      for(const r of selected){
+        const item=el('article',desk);
+        action(item,name('人物',r.人物)+'　→　'+name('人物',r.相手)+'　｜　'+r.関係,()=>edit('関係',r));
+        if(r.理由) el('p',item,r.理由);
+      }
+      if(!selected.length) el('p',desk,'「＋ 関係」で人物同士の関係を登録できます。');
+      return;
+    }
+    if(!people.length){
+      el('p',desk,'「＋ 人物」で登場人物を登録すると、ここに相関図が表示されます。');
+      return;
+    }
+    const edges=selected.filter(r=>peopleById.has(r.人物)&&peopleById.has(r.相手));
+    const shown=new Set(edges.flatMap(r=>[r.人物,r.相手]));
+    const cast=people.filter(p=>!relationFocus||p.id===relationFocus||shown.has(p.id));
+    const fit=action(tools,fitRelations?'原寸表示':'全体表示',()=>{
+      fitRelations=!fitRelations;
+      fit.textContent=fitRelations?'原寸表示':'全体表示';
+      resize();
+    });
+    const reset=action(tools,'自動配置に戻す',()=>{
+      if(confirm('相関図の人物を自動配置に戻しますか？')) commit(()=>{for(const p of cast) delete p.relationPosition;});
+    });
+    reset.disabled=!cast.some(p=>p.relationPosition);
+    el('div',desk,'人物をドラッグして移動　／　＋を相手へドラッグして関係を追加　／　関係名を押して編集','relation-info');
+    if(edges.length!==selected.length) el('div',desk,'没案・削除済みの人物に関わる記録は「一覧」で編集できます。','relation-info');
+    const pane=el('div',desk,null,'relation-window');
+    const frame=el('div',pane,null,'relation-frame');
+    const board=el('div',frame,null,'relation-board');
+    function graphic(tag,parent,attrs={}){
+      const obj=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [k,v] of Object.entries(attrs)) obj.setAttribute(k,v);
+      parent.append(obj);
+      return obj;
+    }
+    const svg=graphic('svg',board,{'aria-hidden':'true'});
+    const defs=graphic('defs',svg);
+    const palette=['#8dc9ff','#f3c77d','#91dcbd','#d7b2ff','#ffaca2','#8edbe5'];
+    palette.forEach((color,i)=>{
+      const marker=graphic('marker',defs,{id:'relation-arrow-'+i,markerWidth:10,markerHeight:10,refX:9,refY:5,orient:'auto',markerUnits:'userSpaceOnUse'});
+      graphic('path',marker,{d:'M0 0 L10 5 L0 10 Z',fill:color});
+    });
+    const count=cast.length;
+    const compact=pane.clientWidth<600;
+    const width=Math.max(compact?560:860,Math.ceil(count/2)*218);
+    const height=Math.max(compact?610:490,Math.ceil(count/3)*180);
+    board.style.width=width+'px';
+    board.style.height=height+'px';
+    let scale=1;
+    function resize(){
+      const fitScale=Math.min(1,pane.clientWidth/width,pane.clientHeight/height);
+      fit.disabled=fitScale===1;
+      scale=fitRelations?fitScale:1;
+      frame.style.marginTop=Math.max(0,(pane.clientHeight-height*scale)/2)+'px';
+      frame.style.width=width*scale+'px';
+      frame.style.height=height*scale+'px';
+      board.style.transform='scale('+scale+')';
+    }
+    const observer=new ResizeObserver(resize);
+    observer.observe(pane);
+    resize();
+    const points=new Map();
+    const colors=new Map(people.map((p,i)=>[p.id,i%palette.length]));
+    function place(el,x,y){
+      el.style.left=x+'px';
+      el.style.top=y+'px';
+    }
+    function clamp(x,y){
+      return {x:Math.max(100,Math.min(width-100,x)),y:Math.max(70,Math.min(height-70,y))};
+    }
+    cast.forEach((p,i)=>{
+      const angle=2*Math.PI*i/count+(count===2?Math.PI:-Math.PI/2);
+      const pos=p.relationPosition;
+      const pt=Number.isFinite(pos?.x)&&Number.isFinite(pos?.y)?clamp(pos.x*width,pos.y*height):{
+        x:width/2+(count===1?0:Math.cos(angle)*(width/2-118)),
+        y:height/2+(count===1?0:Math.sin(angle)*(height/2-80))
+      };
+      const card=el('div',board,null,'relation-person');
+      card.style.setProperty('--accent',palette[colors.get(p.id)]);
+      card.dataset.personId=p.id;
+      const body=action(card,'',()=>edit('人物',p),'person-body');
+      body.title=p.名前+'　プロフィールを編集';
+      el('b',body,Array.from(p.名前||'？')[0]).setAttribute('aria-hidden','true');
+      el('span',body,p.名前);
+      const port=action(card,'＋',()=>edit('関係',null,{人物:p.id}),'relation-port');
+      port.title=p.名前+' から関係を追加';
+      port.setAttribute('aria-label',port.title);
+      points.set(p.id,{...pt,card});
+    });
+    // Spread parallel and reciprocal arrows on opposite sides of the same chord.
+    const groups=new Map();
+    for(const r of edges){
+      const key=crossKey(r.人物,r.相手);
+      if(!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(r);
+    }
+    const arcs=edges.map(r=>{
+      const color=colors.get(r.人物);
+      const hit=graphic('path',svg,{class:'arc-hit'});
+      const path=graphic('path',svg,{class:'arc',stroke:palette[color],'marker-end':'url(#relation-arrow-'+color+')'});
+      const label=action(board,r.関係,()=>edit('関係',r),'relation-label');
+      label.style.setProperty('--accent',palette[color]);
+      label.title=peopleById.get(r.人物).名前+' → '+peopleById.get(r.相手).名前+'　'+r.関係+(r.理由?'\n'+r.理由:'');
+      label.setAttribute('aria-label',label.title);
+      hit.onclick=label.onclick;
+      hit.oncontextmenu=label.oncontextmenu=e=>lineMenu(e,'人物の関係',(option,menu)=>{
+        el('p',menu,label.title);
+        option('関係を編集',label.onclick);
+        option('関係を削除',()=>{
+          if(confirm('この関係を削除しますか？')) commit(()=>{state.records=state.records.filter(row=>row!==r);});
+        },'remove');
+      });
+      const group=groups.get(crossKey(r.人物,r.相手));
+      const lane=group.indexOf(r)-(group.length-1)/2;
+      const bend=lane*110*(r.人物<r.相手?1:-1);
+      return {a:points.get(r.人物),b:points.get(r.相手),label,hit,path,bend};
+    });
+    function anchor(p,c){
+      const dx=c.x-p.x,dy=c.y-p.y;
+      const k=1/Math.max(Math.abs(dx)/(dx>0?96:82),Math.abs(dy)/35,0.001);
+      return {x:p.x+dx*k,y:p.y+dy*k};
+    }
+    for(const edge of arcs) edge.halfWidth=edge.label.offsetWidth/2;
+    const span=({a,b})=>Math.hypot(a.x-b.x,a.y-b.y);
+    function draw(){
+      for(const p of points.values()) place(p.card,p.x,p.y);
+      // Give short connections first choice, then slide longer labels along the curve.
+      const occupied=Array.from(points.values(),p=>({x:p.x,y:p.y,w:90,h:32}));
+      for(const {a,b,label,hit,path,bend,halfWidth} of arcs.sort((u,v)=>span(u)-span(v))){
+        const putLabel=(x,y)=>{
+          occupied.push({x,y,w:halfWidth,h:16});
+          place(label,x,y);
+        };
+        const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+        let d;
+        if(len<1){
+          const sign=a.y>height/2?-1:1;
+          const y=a.y+sign*(110+Math.abs(bend));
+          d=`M${a.x-40} ${a.y+sign*30} C${a.x-115} ${y},${a.x+115} ${y},${a.x+40} ${a.y+sign*35}`;
+          putLabel(a.x,a.y+sign*(92+Math.abs(bend)*.75));
+        }else{
+          const c={x:(a.x+b.x)/2-dy/len*bend,y:(a.y+b.y)/2+dx/len*bend};
+          const start=anchor(a,c), end=anchor(b,c);
+          d=`M${start.x} ${start.y} Q${c.x} ${c.y} ${end.x} ${end.y}`;
+          const at=(u,v,w,t)=>(1-t)**2*u+2*t*(1-t)*v+t*t*w;
+          let best;
+          for(const t of [.5,.35,.65,.2,.8,.1,.9]){
+            const x=at(start.x,c.x,end.x,t),y=at(start.y,c.y,end.y,t);
+            let overlap=0;
+            for(const p of occupied){
+              const w=Math.max(0,p.w+halfWidth+6-Math.abs(p.x-x));
+              const h=Math.max(0,p.h+19-Math.abs(p.y-y));
+              overlap+=w*h;
+            }
+            if(!best||best.overlap>overlap) best={x,y,overlap};
+            if(!overlap) break;
+          }
+          putLabel(best.x,best.y);
+        }
+        path.setAttribute('d',d);
+        hit.setAttribute('d',d);
+      }
+    }
+    draw();
+    const preview=graphic('path',svg,{class:'arc',stroke:'var(--brass)','stroke-dasharray':'5 5'});
+    let drag=null, suppress=false;
+    board.addEventListener('click',e=>{
+      if(suppress&&e.detail){e.preventDefault();e.stopPropagation();}
+    },true);
+    board.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0||drag) return;
+      suppress=false;
+      const card=e.target.closest('.relation-person');
+      if(!card) return;
+      const id=card.dataset.personId, pt=points.get(id);
+      const button=e.target.closest('button')||card;
+      drag={pt,id,pointer:e.pointerId,link:button.matches('.relation-port'),x:pt.x,y:pt.y,startX:e.clientX,startY:e.clientY};
+      button.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    };
+    board.onpointermove=e=>{
+      if(drag?.pointer!==e.pointerId) return;
+      const dx=e.clientX-drag.startX, dy=e.clientY-drag.startY;
+      if(!drag.active&&Math.hypot(dx,dy)<5) return;
+      drag.active=true;
+      const pt=drag.pt;
+      if(drag.link){
+        const box=board.getBoundingClientRect();
+        const x=(e.clientX-box.left)/scale,y=(e.clientY-box.top)/scale;
+        preview.setAttribute('d',`M${pt.x+78} ${pt.y} L${x} ${y}`);
+        drag.target?.classList.remove('receiving');
+        const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.relation-person');
+        drag.target=target!==pt.card?target:null;
+        drag.target?.classList.add('receiving');
+      }else{
+        pt.card.classList.add('moving');
+        Object.assign(pt,clamp(drag.x+dx/scale,drag.y+dy/scale));
+        draw();
+      }
+    };
+    function finish(saveChanges){
+      if(!drag) return;
+      const {pt,id,x,y,target,active,link}=drag;
+      drag=null;
+      if(!active) return;
+      suppress=true;
+      pt.card.classList.remove('moving');
+      target?.classList.remove('receiving');
+      preview.removeAttribute('d');
+      if(link){
+        if(saveChanges&&target) edit('関係',null,{人物:id,相手:target.dataset.personId});
+      }else if(saveChanges){
+        pushHistory();
+        peopleById.get(id).relationPosition={x:pt.x/width,y:pt.y/height};
+        reset.disabled=false;
+        save();
+        flushSave();
+      }else{
+        Object.assign(pt,{x,y});
+        draw();
+      }
+    }
+    board.onpointerup=e=>{if(drag?.pointer===e.pointerId) finish(true);};
+    board.onlostpointercapture=board.onpointercancel=e=>{if(drag?.pointer===e.pointerId) finish(false);};
+    const cancel=()=>finish(false);
+    const escape=e=>{if(drag){e.preventDefault();cancel();}};
+    notebook.addEventListener('cancel',escape);
+    window.addEventListener('blur',cancel);
+    disposeDiagram=()=>{
+      observer.disconnect();
+      notebook.removeEventListener('cancel',escape);
+      window.removeEventListener('blur',cancel);
+    };
+    if(scroll){pane.scrollLeft=scroll.left;pane.scrollTop=scroll.top;}
+  }
+
   function repaint(){
+    const lastChart=desk.querySelector('.relation-window');
+    const chartScroll=lastChart&&{left:lastChart.scrollLeft,top:lastChart.scrollTop};
     const previousPane=desk.querySelector('.flow-window');
     const scroll=previousPane&&{left:previousPane.scrollLeft,top:previousPane.scrollTop};
     stopDiagram();
@@ -5759,13 +6053,7 @@
       el('p',desk,'確定度や採否を変更すると元の一覧に戻せます。');
       grid(records().filter(archived));
     }else if(tab==='相関図'){
-      add(tools,'関係');add(tools,'人物');
-      for(const p of people){
-        heading(p.名前);
-        for(const r of rows('関係').filter(r=>r.人物===p.id)){
-          action(desk,p.名前+'　── '+r.関係+' →　'+name('人物',r.相手),()=>edit('関係',r));
-        }
-      }
+      relationshipView(people,tools,chartScroll);
     }else{
       add(tools,tab);
       if(tab==='人物') profileImportButton(tools);
@@ -5778,7 +6066,7 @@
   }
 
   document.getElementById('notebookBtn').onclick=()=>{
-    tab='集中';who=when=incident=query='';openOnly=true;
+    tab='集中';who=when=incident=query=relationFocus='';openOnly=true;
     repaint();notebook.showModal();
   };
   notebook.querySelector('button').onclick=()=>notebook.close();
