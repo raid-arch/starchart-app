@@ -18,8 +18,8 @@ import (
 	"time"
 )
 
-const desktopBuild = 1500
-const appVersion = "1.5.0"
+const desktopBuild = 1600
+const appVersion = "1.6.0"
 const releaseKey = "0Zqyg5rnmr9lfKlOYU6OoRBtffnenTqGmzaQ3no9BMU="
 const downloads = "https://raw.githubusercontent.com/raid-arch/starchart-app/main/downloads/"
 const executableLimit = 32 << 20
