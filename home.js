@@ -1,4 +1,5 @@
 // Inlined inside the editor's startup function by server.go.
+const pocketMode=false;
 homeSession={editing:false,changed(){}};
 const library=el('section',document.body,null,'home-library');
 const page=el('div',library,null,'home-page');
@@ -10,7 +11,7 @@ status.setAttribute('role','status');
 const take=action(bar,'この端末で編集',()=>{requesting=true;tick();},'primary');
 const exportDraft=action(bar,'原稿を保存',()=>downloadJson('星図_退避.json',snapshot().graph));
 const params=new URLSearchParams(location.search);
-const id=params.get('work');
+let id=params.get('work');
 const fragment=new URLSearchParams(location.hash.slice(1));
 window.history.replaceState(null,'',location.pathname+location.search);
 const client=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -155,6 +156,21 @@ function pickFromBackup(backup){
     if(p.id===backup.activeProjectId)button.classList.add('primary');
   }
 }
+let pendingTrip='';
+async function offer(p){
+  const data=await api('offer',{id:p.id});
+  panelTitle(data.away?'持ち出したスマホを再接続':'スマホに持ち出す');
+  pendingTrip=data.away?'':p.id;
+  el('h3',panel,p.name);
+  el('p',panel,data.away?'持ち出した端末の同じブラウザで読み取ってください。':'スマホのカメラで5分以内に読み取り、通常のSafariまたはChromeで開いてください。「持ち出し完了」と出たらスマホの画面をブックマークして、PCを切れます。');
+  const grid=el('div',panel,null,'home-codes');
+  for(const code of data.codes){
+    const box=el('div',grid);
+    const img=el('img',box);img.src=code.src;img.alt='持ち出し用QRコード';
+    el('p',box,code.host);
+  }
+  el('p',panel,'QRコードは他人に見せないでください。準備にはインターネットと自宅Wi-Fiが必要です。帰宅後は持ち出し版を開き「PCに戻す」を押します。');
+}
 async function libraryPage(){
   const data=await api('list');
   page.replaceChildren();
@@ -173,9 +189,17 @@ async function libraryPage(){
     lastList=summary;
     list.replaceChildren();
     for(const p of projects){
-      const card=action(list,'',()=>location.assign('/?work='+p.id));
+      const item=el('div',list,null,'work-unit');
+      const card=action(item,'',()=>location.assign('/?work='+p.id));
       el('strong',card,p.name);
-      el('span',card,p.owner?p.owner+' が編集中　／　閲覧する':'編集する　→');
+      const away=p.owner==='スマホ持ち出し中';
+      el('span',card,away?'スマホ持ち出し中　／　閲覧する':p.owner?p.owner+' が編集中　／　閲覧する':'編集する　→');
+      if(data.pc&&(!p.owner||away))safeAction(item,away?'接続先を更新':'スマホに持ち出す',()=>offer(p),'carry-action');
+      if(away&&panel.open&&pendingTrip===p.id){
+        pendingTrip='';
+        panelTitle('スマホに編集権を渡しました');
+        el('p',panel,'スマホで「持ち出し完了」を確認してからPCを切ってください。');
+      }
     }
     if(!projects.length)el('p',list,'まだ作品がありません。下のボタンから始めましょう。');
   }
@@ -221,15 +245,20 @@ function viewChart(which){
   repaint();
   for(const item of desk.querySelectorAll('.flow-grid,.relation-board,.tools,.flow-key'))item.inert=true;
 }
-function showReader(owner){
-  take.hidden=false;
+function showReader(owner,away,pc){
+  take.hidden=away&&!pc;
   take.disabled=requesting;
   take.textContent=requesting?'切り替え中…':'この端末で編集';
   message(requesting?'元の端末の保存を待っています':owner?'閲覧のみ　'+owner+' が編集中':'閲覧のみ　編集できます');
+  if(away){
+    take.textContent=requesting?'返却待ち…':'PCに編集を戻す';
+    message(requesting?'スマホで持ち出し版を開いてください。':'スマホ持ち出し中　閲覧のみ');
+  }
   if(!reader){
     const title=el('h1',page);
     const tools=el('div',page,null,'reader-tools');
     for(const which of ['タイムライン','相関図'])action(tools,which,()=>viewChart(which));
+    if(pc)action(tools,'PCの控えを保存',()=>downloadJson('星図_'+safeFileName(currentProject().name)+'.json',syncWork(currentProject(),state)));
     const search=el('input',tools);search.placeholder='本文・人物・資料を検索';search.type='search';
     const content=el('div',page);
     reader=()=>{
@@ -308,6 +337,7 @@ function startEditing(){
     const name=prompt('作品名を変更',currentProject().name)?.trim();
     if(name){renameProject(id,name);document.title=name+' ｜ 星図';}
   },true);
+  if(pocketMode)return;
   message('編集中　保存済み');
   document.addEventListener('input',e=>{
     if(e.target.matches('[contenteditable=true],input[data-stat],input.clue-condition'))changed();
@@ -401,7 +431,7 @@ async function tick(){
       revision=res.revision;
       if(res.lease){lease=res.lease;startEditing();}
       else if(updated||requesting||status.dataset.owner!==res.owner){
-        showReader(res.owner);status.dataset.owner=res.owner;
+        showReader(res.owner,res.away,res.pc);status.dataset.owner=res.owner;
       }
     }
   }catch(e){
@@ -416,6 +446,10 @@ async function tick(){
   }
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+if(pocketMode){
+  /* POCKET_CLIENT */
+  return;
+}
 async function start(){
   document.body.classList.add('home-reading');
   back.hidden=!id;take.hidden=exportDraft.hidden=true;

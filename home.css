@@ -48,3 +48,10 @@ body:not(.home-editing)>:is(header,.canvas-wrap,.zoom-controls,.minimap),
 .home-codes p{user-select:text;color:var(--ink);font:15px monospace}
 .pair-number{display:inline-block;margin:0 18px 8px 0;font:600 22px monospace;letter-spacing:.06em;color:var(--brass);user-select:all}
 .home-code-input{border:1px solid var(--line);border-radius:8px;background:var(--void);color:var(--ink);font:18px monospace;padding:10px;max-width:100%;margin-right:10px}
+.work-unit{display:flex;flex-direction:column;border:1px solid var(--line);background:#111f36;border-radius:14px;overflow:hidden}
+.home-list .work-unit button{border:none;border-radius:0;flex:1;width:100%}
+.home-list .work-unit .carry-action{flex:0 0 auto;color:var(--brass);font-size:14px;padding:11px 18px;background:#182944;border-top:1px solid var(--line)}
+.home-list .work-unit button:hover{background:#233655}
+.home-bar .pocket-menu{margin-left:auto;color:var(--brass)}
+.home-page .mobile-work{display:block;width:100%;text-align:left;background:var(--panel);margin:10px 0;border-radius:12px}
+.home-page .mobile-work small{display:block;color:var(--star);margin-top:6px}

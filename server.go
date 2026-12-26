@@ -22,17 +22,18 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-//go:embed index.html home.js home.css icon-192.png icon-180.png icon-512.png hoshizu.ico
+//go:embed bridge.html index.html home.js home.css icon-192.png icon-180.png icon-512.png hoshizu.ico
 var assets embed.FS
 
 const port = "48762"
 const ttl = 18 * time.Second
 
 type Work struct {
-	Name    string          `json:"name"`
-	Mode    string          `json:"mode"`
-	Edition string          `json:"edition"`
-	Graph   json.RawMessage `json:"graph"`
+	PhoneSequence int             `json:"phoneSequence,omitempty"`
+	Name          string          `json:"name"`
+	Mode          string          `json:"mode"`
+	Edition       string          `json:"edition"`
+	Graph         json.RawMessage `json:"graph"`
 }
 type Request struct {
 	Action   string
@@ -50,6 +51,10 @@ type Entry struct {
 	Owner    string `json:"owner"`
 }
 type project struct {
+	travel         trip
+	offerUntil     time.Time
+	phoneSequence  int
+	requestedUntil time.Time
 	Entry
 	holder, lease, waiting         string
 	expires, waitUntil, lastBackup time.Time
@@ -146,6 +151,9 @@ func newServer(dir string, ips []string) (*server, error) {
 			return nil, fmt.Errorf("cannot read %s", s.path(p))
 		}
 		p.Name = w.Name
+		if err := s.loadTrip(p, w.PhoneSequence); err != nil {
+			return nil, err
+		}
 		s.projects[id] = p
 	}
 	return s, nil
@@ -212,6 +220,10 @@ func (s *server) save(p *project, w *Work, now time.Time) error {
 	return nil
 }
 func (p *project) expire(now time.Time) {
+	if p.travel.Active {
+		p.Owner = awayLabel
+		return
+	}
 	if !now.Before(p.expires) {
 		p.holder = ""
 		p.lease = ""
@@ -264,10 +276,25 @@ func (s *server) handle(q Request, pc bool, now time.Time) result {
 		return result{"id": p.ID}
 	}
 	p := s.projects[q.ID]
+	if q.Action == "offer" && pc && p != nil {
+		return s.offer(p, now)
+	}
 	if p == nil || len(q.Client) < 16 || len(q.Client) > 100 {
 		return fail("作品が見つかりません。")
 	}
 	p.expire(now)
+	if p.travel.Active {
+		if q.Action == "sync" || q.Action == "release" || q.Action == "resume" {
+			return result{"lost": true}
+		}
+		if q.Action == "take" && pc {
+			p.requestedUntil = now.Add(ttl)
+		}
+		if q.Action != "open" && q.Action != "read" && q.Action != "take" {
+			return fail("スマホに持ち出し中です。")
+		}
+		q.Action = "read"
+	}
 	switch q.Action {
 	case "resume":
 		// A sleeping tab can continue only if no writer or pending claimant
@@ -311,7 +338,7 @@ func (s *server) handle(q Request, pc bool, now time.Time) result {
 	default:
 		return fail("未対応の操作です。")
 	}
-	r := result{"revision": p.Revision, "owner": p.Owner, "waiting": p.waiting == q.Client}
+	r := result{"away": p.travel.Active, "pc": pc, "revision": p.Revision, "owner": p.Owner, "waiting": p.waiting == q.Client}
 	if p.holder == q.Client {
 		r["lease"] = p.lease
 		r["handoff"] = p.waiting != ""
@@ -336,6 +363,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if strings.HasPrefix(r.URL.Path, "/pocket/") {
+		s.pocketHTTP(w, r)
+		return
+	}
 	nonce := random()
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; manifest-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	if r.Method == "GET" {
@@ -343,6 +374,9 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			io.WriteString(w, strings.ReplaceAll(s.page, "<script>", "<script nonce=\""+nonce+"\">"))
+		case "/pocket-bridge":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			io.WriteString(w, strings.ReplaceAll(asset("bridge.html"), "<script>", "<script nonce=\""+nonce+"\">"))
 		case "/manifest.json":
 			w.Header().Set("Content-Type", "application/manifest+json")
 			json.NewEncoder(w).Encode(result{"name": "星図", "short_name": "星図", "start_url": "/", "scope": "/", "display": "standalone", "theme_color": "#10192c", "background_color": "#0a1120", "icons": []result{

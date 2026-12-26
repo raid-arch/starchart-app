@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星図　自宅PCとの接続</title>
+<style>body{background:#10192c;color:#e5edff;font:16px/1.8 sans-serif;padding:24px}h2{color:#f5ce82}</style>
+<h2>星図　自宅PCとの接続</h2>
+<p>このタブを開いたまま、持ち出し版のタブに戻ってください。</p>
+<script>
+// Browsers blocking HTTPS-to-LAN fetch can use a user-opened LAN window.
+// This page only relays encrypted messages, never a project or its key.
+const source='https://raid-arch.github.io';
+window.onmessage=async event=>{
+ if(!window.opener||event.source!==window.opener||event.origin!==source)return;
+ const {id,packet}=event.data||{};
+ const port=event.ports[0];
+ if(!port||!(/^[a-f0-9]{48}$/).test(id)||!(packet instanceof ArrayBuffer))return;
+ try{
+  const res=await fetch('/pocket/'+id,{method:'POST',body:packet});
+  port.postMessage(res.ok?await res.arrayBuffer():null);
+ }catch{port.postMessage(null);}
+};
+window.opener?.postMessage('hoshizu-relay-ready',source);
+</script>
+</html>

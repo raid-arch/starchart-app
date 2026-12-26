@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../icon-192.png"><title>星図　持ち出し版</title>
+<style>body{background:#10192c;color:#e5edff;margin:10vh auto;padding:24px;max-width:35em;font:16px/1.85 sans-serif}h1{color:#f5ce82}</style>
+<h1>星図　持ち出し版</h1>
+<p>オフライン用の画面をスマホに保存しています…</p>
+<script>
+(async()=>{
+  const registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+  const worker=registration.installing||registration.waiting||registration.active;
+  if(!worker)throw Error();
+  if(worker.state!=='activated')await new Promise((resolve,reject)=>{
+    const check=()=>{
+      if(worker.state==='activated')resolve();
+      else if(worker.state==='redundant')reject(Error());
+    };
+    worker.addEventListener('statechange',check);check();
+  });
+  location.reload();
+})().catch(()=>{
+  document.querySelector('p').textContent='準備できませんでした。通信と空き容量を確認し、Safari または Chrome の通常タブで開き直してください。';
+});
+</script>
+</html>
