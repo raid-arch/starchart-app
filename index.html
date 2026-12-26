@@ -997,7 +997,7 @@
   #notebook .person button{font-weight:600;max-width:var(--card);}
   .flow-cell{
     padding:20px var(--gutter);min-height:136px;
-    box-shadow:inset -1px -1px 0 #778ab322;display:flex;align-items:flex-start;gap:36px;min-width:calc(var(--card) + var(--gutter) * 2);
+    box-shadow:inset -1px -1px 0 #778ab322;display:flex;flex-direction:column;align-items:flex-start;gap:40px;min-width:calc(var(--card) + var(--gutter) * 2);
   }
   .flow-cell:hover{background:#85acff09;}
   .flow-node{
@@ -1019,20 +1019,25 @@
   .flow-window{overflow-anchor:none;}
   .flow-head{border-radius:11px 11px 0 0;}
   #notebook .flow-node .flow-port{
-    display:grid;place-items:center;position:absolute;left:50%;transform:translateX(-50%);
-    width:32px;height:28px;padding:0;z-index:2;border-radius:50%;cursor:crosshair;
-    touch-action:none;background:transparent;
+    display:grid;place-items:center;position:absolute;
+    width:28px;height:28px;padding:0;z-index:2;border-radius:50%;cursor:crosshair;
+    touch-action:none;background:transparent;--port-color:var(--star);
   }
   .flow-port::after{
-    content:'';width:11px;height:11px;background:var(--void);border:2px solid var(--brass);border-radius:50%;
+    content:'';width:10px;height:10px;background:var(--void);border:2px solid var(--port-color);border-radius:50%;
   }
+  .flow-in,.flow-out{left:50%;transform:translateX(-50%);}
   .flow-in{top:-15px;}
-  .flow-in::after{width:8px;height:8px;border-color:var(--star);}
   .flow-out{bottom:-15px;}
-  .flow-out:hover::after,.flow-source .flow-out::after,.flow-target .flow-in::after{background:var(--brass);}
+  #notebook .flow-node :is(.flow-left,.flow-right){
+    top:48px;transform:translateY(-50%);--port-color:var(--brass);
+  }
+  .flow-left{left:-15px;}
+  .flow-right{right:-15px;}
+  .flow-port:hover::after,.flow-port.active-port::after,.flow-target .receiving::after{background:var(--port-color);}
   .flow-grid .flow-candidate{border-color:var(--brass);box-shadow:0 0 0 2px #ffd68640;}
   .flow-grid .flow-target{outline:2px solid var(--brass);box-shadow:0 0 18px #ffd68645;}
-  .flow-grid .flow-candidate .flow-in::after{border-color:var(--brass);width:14px;height:14px;}
+  .flow-grid .flow-port.receiving::after{width:14px;height:14px;}
   #notebook main .flow-window svg.flow-ghost{z-index:4;overflow:visible;}
   .flow-ghost path{stroke:var(--brass);stroke-dasharray:6 4;}
   #notebook .flow-empty{align-self:flex-start;z-index:2;border-radius:50%;width:34px;height:34px;padding:0;background:var(--void);color:var(--ink-dim);}
@@ -4755,7 +4760,18 @@
     recordEditor.scrollTop=0;
   }
 
-  function slotLinks(slots,nodes,names,guide){
+  const oppositeSide={up:'down',down:'up',left:'right',right:'left'};
+  function sideBetween(a,b,positions){
+    const start=positions.get(a.id), end=positions.get(b.id);
+    if(a.人物===b.人物) return start.level<end.level?'down':'up';
+    return start.column<end.column?'right':'left';
+  }
+  function neighboring(a,b,positions){
+    const key=a.人物===b.人物?'level':'column';
+    return Math.abs(positions.get(a.id)[key]-positions.get(b.id)[key])===1;
+  }
+
+  function slotLinks(slots,nodes,names,guide,positions){
     const lines=[];
     const manual=new Map((state.timelineLinks||[]).map(l=>[crossKey(l.from,l.to),l]));
     const events=new Set(rows('事件').map(r=>r.id));
@@ -4779,13 +4795,20 @@
           const samePlace=hasPlace&&lastPlace.get(place)===a;
           const sameEvent=hasEvent&&lastEvent.get(b.事件)===a;
           const match=showMatches&&a.人物!==b.人物&&(samePlace||sameEvent);
-          if(!saved&&!match&&i!==j-1) continue;
+          const adjacent=neighboring(a,b,positions);
+          // Within each stack show ties without implying a chronological order.
+          // Across people align the first action of each occupied column.
+          const automatic=adjacent&&(a.人物===b.人物||
+            (positions.get(a.id).level===0&&positions.get(b.id).level===0));
+          if(!saved&&!match&&!automatic) continue;
           const kind=saved?'manual':match?'inferred':'simultaneous';
           const [from,to]=saved?.from===b.id?[b,a]:[a,b];
-          lines.push({from:from.id,to:to.id,kind,adjacent:j===i+1,directed:saved?.directed});
+          const side=sideBetween(from,to,positions);
+          lines.push({from:from.id,to:to.id,kind,side,adjacent,directed:saved?.directed});
           if(!saved&&!match) continue;
           const text=saved?saved.label:[samePlace&&'同じ場所',sameEvent&&'同じ事件'].filter(Boolean).join('・');
-          const arrow=!saved?'':saved.directed?'→ ':'↔ ';
+          const arrows={up:'↑ ',down:'↓ ',right:'→ ',left:'← '};
+          const arrow=!saved?'':saved.directed?arrows[side]:from.人物===to.人物?'↕ ':'↔ ';
           const other=names.get(to.人物)+' ／ '+(to.行動||to.場所||'行動未記入');
           const tag=action(nodes.get(from.id),arrow+(text?text+' · ':'')+(saved?other:names.get(to.人物)),
             ()=>editCrossing(from,to,names,saved),'thread-tag '+kind);
@@ -4800,7 +4823,7 @@
 
 
   // Keep displacement relative to the automatic grid cell, even after a row reorder.
-  function enableDiagramDrag(board,actions,nodes,guide,sequence,crossings){
+  function enableDiagramDrag(board,actions,nodes,guide,sequence,crossings,positions){
     const pane=board.parentElement;
     const corner=board.querySelector('.corner');
     const moved=new Map();
@@ -4816,11 +4839,14 @@
     // Positive margins expand the CSS grid itself. Reserve space before each
     // lane for negative offsets so cards never escape their time or person.
     const byId=new Map(actions.map(r=>[r.id,r]));
-    const lanes=new Map();
-    for(const [id,card] of nodes){
-      const person=byId.get(id).人物;
-      const index=Array.from(card.parentElement.children).indexOf(card);
-      lanes.set(id,JSON.stringify([person,index]));
+    const rowKeys=new Map(actions.map(r=>[r.id,JSON.stringify([r.時点,positions.get(r.id).level])]));
+    function rectOf(card){
+      const x=card.offsetLeft, y=card.offsetTop, w=card.offsetWidth, h=card.offsetHeight;
+      const cell=card.parentElement;
+      // Side ports stay aligned with the action text even when link tags add height.
+      const sideY=y+card.clientTop+card.querySelector('.flow-left').offsetTop;
+      return {x,y,right:x+w,bottom:y+h,cx:x+w/2,sideY,
+        columnRight:cell.offsetLeft+cell.offsetWidth,rowBottom:cell.offsetTop+cell.offsetHeight};
     }
     function draw(){
       if(!board.offsetWidth) return;
@@ -4829,7 +4855,7 @@
       if(drag?.offset) offsets.set(drag.id,drag.offset);
       const left=new Map(), top=new Map();
       for(const [id,{x,y}] of offsets){
-        const col=lanes.get(id), row=byId.get(id).時点;
+        const col=byId.get(id).人物, row=rowKeys.get(id);
         left.set(col,Math.max(left.get(col)||0,-x));
         top.set(row,Math.max(top.get(row)||0,-y));
       }
@@ -4839,13 +4865,13 @@
       board.style.minHeight=padY?'calc(100% + '+padY+'px)':'';
       for(const [id,card] of nodes){
         const {x=0,y=0}=offsets.get(id)||{};
-        const beforeX=left.get(lanes.get(id))||0, beforeY=top.get(byId.get(id).時点)||0;
+        const beforeX=left.get(byId.get(id).人物)||0, beforeY=top.get(rowKeys.get(id))||0;
         card.classList.toggle('moved',offsets.has(id));
         card.style.margin=`${beforeY+y}px ${Math.max(0,-x)}px ${Math.max(0,-y)}px ${beforeX+x}px`;
       }
       if(drag?.active&&!drag.linking){
-        const dx=(left.get(lanes.get(drag.id))||0)-drag.beforeX;
-        const dy=(top.get(byId.get(drag.id).時点)||0)-drag.beforeY;
+        const dx=(left.get(byId.get(drag.id).人物)||0)-drag.beforeX;
+        const dy=(top.get(rowKeys.get(drag.id))||0)-drag.beforeY;
         if(dx||dy){
           pane.scrollTo(oldX+dx,oldY+dy);
           drag.startX+=pane.scrollLeft-oldX;
@@ -4855,12 +4881,7 @@
         }
       }
       const rects=new Map();
-      for(const [id,card] of nodes){
-        const x=card.offsetLeft, y=card.offsetTop, w=card.offsetWidth, h=card.offsetHeight;
-        const cell=card.parentElement;
-        rects.set(id,{x,y,right:x+w,bottom:y+h,cx:x+w/2,cy:y+h/2,
-          rowTop:cell.offsetTop,rowBottom:cell.offsetTop+cell.offsetHeight});
-      }
+      for(const [id,card] of nodes) rects.set(id,rectOf(card));
       reset.disabled=!moved.size;
       drawDiagram(board,rects,sequence,crossings);
       return {left,top};
@@ -4871,21 +4892,28 @@
     ghost.setAttribute('aria-hidden','true');
     const preview=document.createElementNS(ghost.namespaceURI,'path');
     ghost.append(preview);
-    let source=null, destination=null;
+    let source=null, destination=null, sourcePort=null;
     const idOf=card=>card?.querySelector('.flow-entry')?.dataset.actionId;
     function clearConnection(){
       ghost.remove();
       destination?.classList.remove('flow-target');
       destination=null;
       source=null;
-      for(const card of nodes.values()) card.classList.remove('flow-candidate','flow-source');
+      sourcePort=null;
+      for(const port of board.querySelectorAll('.active-port,.receiving')) port.classList.remove('active-port','receiving');
+      for(const card of board.querySelectorAll('.flow-candidate')) card.classList.remove('flow-candidate');
     }
-    function startConnection(id){
+    function startConnection(id,port){
       clearConnection();
       source=byId.get(id);
-      nodes.get(id).classList.add('flow-source');
+      sourcePort=port;
+      sourcePort.classList.add('active-port');
+      const side=port.dataset.side;
       for(const [other,card] of nodes){
-        if(other!==id&&byId.get(other).時点===source.時点) card.classList.add('flow-candidate');
+        const target=byId.get(other);
+        if(other===id||target.時点!==source.時点||sideBetween(source,target,positions)!==side) continue;
+        card.classList.add('flow-candidate');
+        card.querySelector('[data-side="'+oppositeSide[side]+'"]').classList.add('receiving');
       }
     }
     function aim(x,y){
@@ -4893,12 +4921,19 @@
       destination?.classList.remove('flow-target');
       destination=target&&board.contains(target)?target:null;
       destination?.classList.add('flow-target');
-      const origin=board.getBoundingClientRect();
-      const a=nodes.get(source.id).getBoundingClientRect();
-      const b=destination?.getBoundingClientRect();
-      const x1=a.left+a.width/2-origin.left, y1=a.bottom-origin.top;
-      const x2=(b?b.left+b.width/2:x)-origin.left, y2=(b?b.top:y)-origin.top;
-      preview.setAttribute('d',`M${x1} ${y1} C${x1} ${y1+58},${x2} ${y2-58},${x2} ${y2}`);
+      const side=sourcePort.dataset.side;
+      if(destination){
+        const to=byId.get(idOf(destination));
+        preview.setAttribute('d',flowPath(rectOf(nodes.get(source.id)),rectOf(destination),side,
+          neighboring(source,to,positions),false));
+      }else{
+        const origin=board.getBoundingClientRect(), p=sourcePort.getBoundingClientRect();
+        const x1=p.left+p.width/2-origin.left, y1=p.top+p.height/2-origin.top;
+        const dx=side==='left'?-48:side==='right'?48:0;
+        const dy=side==='up'?-48:side==='down'?48:0;
+        const x2=x-origin.left,y2=y-origin.top;
+        preview.setAttribute('d',`M${x1} ${y1} C${x1+dx} ${y1+dy},${x2-dx} ${y2-dy},${x2} ${y2}`);
+      }
       if(!ghost.isConnected) board.append(ghost);
     }
     function drop(card){
@@ -4936,25 +4971,26 @@
         e.preventDefault();
         e.stopPropagation();
         drop(card);
-      }else if(e.target.closest('.flow-out')){
-        if(source) clearConnection();
-        else startConnection(idOf(card));
+      }else if(e.target.closest('.flow-port')){
+        const port=e.target.closest('.flow-port');
+        if(port===sourcePort) clearConnection();
+        else startConnection(idOf(card),port);
       }else if(source) clearConnection();
     },true);
     board.onpointerdown=e=>{
       if(!e.isPrimary||e.button!==0||drag) return;
       suppressClick=false;
-      const target=e.target.closest('.flow-grip,.flow-entry,.flow-out');
+      const target=e.target.closest('.flow-grip,.flow-entry,.flow-port');
       if(!target||e.pointerType==='touch'&&target.matches('.flow-entry')) return;
       const card=target.closest('.flow-node');
       if(source&&card.classList.contains('flow-candidate')) return;
       const id=idOf(card), offset=moved.get(id);
-      const linking=target.matches('.flow-out');
+      const linking=target.matches('.flow-port');
       if(!linking&&source) clearConnection();
       const {left,top}=draw();
-      drag={id,card,linking,pointer:e.pointerId,startX:e.clientX+pane.scrollLeft,startY:e.clientY+pane.scrollTop,
+      drag={id,card,linking,target,pointer:e.pointerId,startX:e.clientX+pane.scrollLeft,startY:e.clientY+pane.scrollTop,
         clientX:e.clientX,clientY:e.clientY,baseX:offset?.x||0,baseY:offset?.y||0,
-        beforeX:left.get(lanes.get(id))||0,beforeY:top.get(byId.get(id).時点)||0,
+        beforeX:left.get(byId.get(id).人物)||0,beforeY:top.get(rowKeys.get(id))||0,
         minX:corner.offsetWidth+4-card.offsetLeft+(offset?.x||0),
         minY:corner.offsetHeight+4-card.offsetTop+(offset?.y||0),offset};
       target.setPointerCapture(e.pointerId);
@@ -4965,7 +5001,7 @@
       if(!drag.active){
         if(Math.hypot(e.clientX-drag.clientX,e.clientY-drag.clientY)<5) return;
         drag.active=true;
-        if(drag.linking) startConnection(drag.id);
+        if(drag.linking) startConnection(drag.id,drag.target);
         else drag.card.classList.add('moving');
       }
       drag.clientX=e.clientX;
@@ -5024,6 +5060,29 @@
     };
   }
 
+  // Both the preview and saved line use the same two facing ports.
+  function flowPath(a,b,side,adjacent,arrow){
+    const vertical=side==='up'||side==='down';
+    const sign=side==='down'||side==='right'?1:-1;
+    let path;
+    if(vertical){
+      const y1=sign>0?a.bottom:a.y, y2=sign>0?b.y:b.bottom;
+      const mid=(y1+y2)/2;
+      path=adjacent
+        ? `M${a.cx} ${y1} C${a.cx} ${mid},${b.cx} ${mid},${b.cx} ${y2}`
+        : `M${a.cx} ${y1} v${sign*15} H${a.columnRight-6} V${y2-sign*15} H${b.cx} V${y2}`;
+      if(arrow) path+=` M${b.cx-4} ${y2-14*sign} l4 ${6*sign} 4 ${-6*sign}`;
+    }else{
+      const x1=sign>0?a.right:a.x, x2=sign>0?b.x:b.right;
+      const mid=(x1+x2)/2;
+      path=adjacent
+        ? `M${x1} ${a.sideY} C${mid} ${a.sideY},${mid} ${b.sideY},${x2} ${b.sideY}`
+        : `M${x1} ${a.sideY} h${sign*14} V${a.rowBottom-7} H${x2-sign*14} V${b.sideY} H${x2}`;
+      if(arrow) path+=` M${x2-14*sign} ${b.sideY-4} l${6*sign} 4 ${-6*sign} 4`;
+    }
+    return path;
+  }
+
   function drawDiagram(grid,rects,sequence,crossings){
     const svg=grid.querySelector('svg');
     const frag=document.createDocumentFragment();
@@ -5034,34 +5093,20 @@
       frag.append(path);
     }
     for(const [start,end] of sequence){
-      const a=rects.get(start), b=rects.get(end);
-      const mid=(a.bottom+b.y)/2;
-      line('sequence',`M${a.cx} ${a.bottom} C${a.cx} ${mid},${b.cx} ${mid},${b.cx} ${b.y-8} m-5 -8 l5 7 5 -7`);
+      line('sequence',flowPath(rects.get(start),rects.get(end),'down',true,true));
     }
-    for(const {from,to,kind,adjacent,directed} of crossings){
-      const a=rects.get(from), b=rects.get(to);
-      if(kind==='manual'){
-        // Use the gutters above/below this row even when intervening cards are taller.
-        const bend=a.cx<b.cx?b.x-12:b.right+12;
-        const low=a.rowBottom-7, high=b.rowTop+7;
-        let path=`M${a.cx} ${a.bottom} V${low} H${bend} V${high} H${b.cx} V${b.y-6}`;
-        if(directed) path+=' m-4 -6 l4 6 4 -6';
-        line('cross manual',path);
-      }else{
-        const mid=(a.right+b.x)/2;
-        line('cross '+kind,adjacent
-          ? `M${a.right} ${a.cy} C${mid} ${a.cy},${mid} ${b.cy},${b.x} ${b.cy}`
-          : `M${a.right} ${a.cy} h12 V${a.rowBottom-12} H${b.x-12} V${b.cy} H${b.x}`);
-      }
+    for(const {from,to,kind,side,adjacent,directed} of crossings){
+      line('cross '+kind,flowPath(rects.get(from),rects.get(to),side,adjacent,directed));
     }
     svg.replaceChildren(frag);
   }
 
   function timelineDiagram(people,times,cells,sceneIds,scroll){
     const guide=el('div',desk,null,'flow-key');
-    el('span',guide,'↓ 人物の時系列','vertical');
+    el('span',guide,'↕ 同じ人物','vertical');
     el('span',guide,'┄ 同じ時点');
-    el('strong',guide,'● 下の丸から同じ時点のノードへドラッグ');
+    el('strong',guide,'↔ 別の人物');
+    el('span',guide,'同じ時点のノードへ丸をドラッグ');
     if(!people.length||!times.length){
       el('p',desk,'人物と時点を追加すると、交わる場所の「＋」から行動を書き込めます。');
       return;
@@ -5076,6 +5121,7 @@
     const slots=[];
     const nodes=new Map();
     const sequence=[];
+    const positions=new Map();
     const names=new Map(people.map(p=>[p.id,p.名前]));
     const previous=new Map();
     for(const p of people){
@@ -5088,6 +5134,7 @@
       shift(header,times,t,state.records);
       const slot=[];
       slots.push(slot);
+      let column=0;
       for(const p of people){
         const cell=el('div',board,null,'flow-cell');
         const items=cells.get(JSON.stringify([p.id,t.id]))||[];
@@ -5097,9 +5144,10 @@
           continue;
         }
         const conflict=new Set(items.map(r=>r.場所).filter(Boolean)).size>1;
-        for(const r of items){
+        if(previous.has(p.id)) sequence.push([previous.get(p.id),items[0].id]);
+        for(const [level,r] of items.entries()){
           slot.push(r);
-          for(const before of previous.get(p.id)||[]) sequence.push([before.id,r.id]);
+          positions.set(r.id,{column,level});
           const card=el('div',cell,null,'flow-node');
           nodes.set(r.id,card);
           const head=el('div',card,null,'flow-head');
@@ -5118,22 +5166,27 @@
           if(alias) el('small',body,'外見・偽名　'+alias);
           if(conflict) el('small',body,'⚠ 場所が重複','alert');
           const bar=el('div',card,null,'mini-tools');
-          const inlet=el('button',card,null,'flow-port flow-in');
-          const outlet=el('button',card,null,'flow-port flow-out');
           const caption=p.名前+' ／ '+t.日時+' ／ '+(r.行動||'行動未記入');
-          inlet.title=caption+' に接続';
-          outlet.title=caption+' から同じ時点のノードへドラッグして接続';
-          inlet.setAttribute('aria-label',inlet.title);
-          outlet.setAttribute('aria-label',outlet.title);
+          for(const [side,cls,label] of [
+            ['up','flow-in','上の行動'],['down','flow-out','下の行動'],
+            ['left','flow-left','左の人物'],['right','flow-right','右の人物']
+          ]){
+            const port=el('button',card,null,'flow-port '+cls);
+            port.type='button';
+            port.dataset.side=side;
+            port.title=caption+' から同じ時点の'+label+'へドラッグして接続';
+            port.setAttribute('aria-label',port.title);
+          }
           if(sceneIds.has(r.シーン)) action(bar,'マップへ ↗',()=>showScene(r.シーン),'scene-jump');
           action(bar,'＋',insert).title='この時点に行動を追加';
         }
-        previous.set(p.id,items);
+        previous.set(p.id,items.at(-1).id);
+        column++;
       }
     }
-    const crossings=slotLinks(slots,nodes,names,guide);
+    const crossings=slotLinks(slots,nodes,names,guide,positions);
     el('span',guide,'⠿ ドラッグで移動','drag-tip');
-    disposeDiagram=enableDiagramDrag(board,slots.flat(),nodes,guide,sequence,crossings);
+    disposeDiagram=enableDiagramDrag(board,slots.flat(),nodes,guide,sequence,crossings,positions);
     if(scroll){pane.scrollLeft=scroll.left;pane.scrollTop=scroll.top;}
   }
 
