@@ -1001,12 +1001,12 @@
   }
   .flow-cell:hover{background:#85acff09;}
   .flow-node{
-    display:flex;flex-direction:column;flex:none;
+    display:flex;flex-direction:column;flex:none;cursor:grab;user-select:none;touch-action:none;
     position:relative;z-index:2;box-sizing:border-box;width:var(--card);
     background:var(--panel-2);border:1px solid #5e7fa2;border-radius:12px;
     box-shadow:0 4px 12px #0003;
   }
-  #notebook .flow-node button{margin:0;border:0;background:transparent;}
+  #notebook .flow-node button{margin:0;border:0;background:transparent;touch-action:none;}
   #notebook .flow-node button:hover{background:#ffffff0a;}
   #notebook .flow-node .flow-entry{flex:1;display:block;width:100%;text-align:left;padding:9px 11px;font-size:15px;line-height:1.55;}
   #notebook .flow-entry:focus{outline-offset:-3px;}
@@ -1030,7 +1030,7 @@
   .flow-in{top:-15px;}
   .flow-out{bottom:-15px;}
   #notebook .flow-node :is(.flow-left,.flow-right){
-    top:48px;transform:translateY(-50%);--port-color:var(--brass);
+    top:55px;transform:translateY(-50%);--port-color:var(--brass);
   }
   .flow-left{left:-15px;}
   .flow-right{right:-15px;}
@@ -1058,7 +1058,7 @@
   #notebook .flow-node .thread-tag.inferred{border-top-style:dashed;color:#d4c099;}
   #notebook .flow-node .thread-tag:hover{background:#b8944f28;}
   .flow-grip{
-    display:flex;align-items:center;gap:5px;min-width:0;flex:1;padding:3px 8px;
+    display:flex;align-items:center;gap:5px;min-width:0;flex:1;padding:7px 8px;
     font-size:12px;line-height:20px;color:var(--ink-dim);cursor:grab;touch-action:none;
   }
   .flow-grip::before{content:'⠿';font-size:16px;color:var(--star);}
@@ -4980,13 +4980,15 @@
     board.onpointerdown=e=>{
       if(!e.isPrimary||e.button!==0||drag) return;
       suppressClick=false;
-      const target=e.target.closest('.flow-grip,.flow-entry,.flow-port');
-      if(!target||e.pointerType==='touch'&&target.matches('.flow-entry')) return;
-      const card=target.closest('.flow-node');
-      if(source&&card.classList.contains('flow-candidate')) return;
+      // Touch hit testing can snap a press on the title to a nearby connector.
+      const hit=e.pointerType==='touch'?document.elementFromPoint(e.clientX,e.clientY):e.target;
+      const card=hit?.closest('.flow-node');
+      if(!card||!board.contains(card)) return;
+      // Capture on the button itself so a short press keeps its normal action.
+      const target=hit.closest('button')||card;
       const id=idOf(card), offset=moved.get(id);
       const linking=target.matches('.flow-port');
-      if(!linking&&source) clearConnection();
+
       const {left,top}=draw();
       drag={id,card,linking,target,pointer:e.pointerId,startX:e.clientX+pane.scrollLeft,startY:e.clientY+pane.scrollTop,
         clientX:e.clientX,clientY:e.clientY,baseX:offset?.x||0,baseY:offset?.y||0,
@@ -5002,7 +5004,10 @@
         if(Math.hypot(e.clientX-drag.clientX,e.clientY-drag.clientY)<5) return;
         drag.active=true;
         if(drag.linking) startConnection(drag.id,drag.target);
-        else drag.card.classList.add('moving');
+        else{
+          if(source) clearConnection();
+          drag.card.classList.add('moving');
+        }
       }
       drag.clientX=e.clientX;
       drag.clientY=e.clientY;
