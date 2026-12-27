@@ -982,22 +982,44 @@
   #recordEditor .participants input{width:16px;height:16px;flex:none;accent-color:#75dcc4;}
   #recordEditor footer{position:sticky;bottom:0;padding:14px 0;background:var(--panel);justify-content:flex-end;}
   #recordEditor .profile-row{
-    margin:12px 0;padding:12px;border-radius:10px;background:var(--panel-2);
-    border:1px solid var(--line);scroll-margin:12px 0;
+    margin:10px 0;scroll-margin:12px 0;display:grid;align-items:center;
+    grid-template-columns:minmax(0,1fr) auto;gap:4px;
   }
+  #recordEditor .profile-row .field-toggle{justify-self:start;border:none;background:none;color:var(--star);
+    padding:4px 0;white-space:normal;text-align:left;max-width:100%;overflow-wrap:anywhere;font-size:15px;}
+  #recordEditor .field-toggle[aria-expanded="false"]::after{content:"  ✎";opacity:.8;}
+  #recordEditor .profile-head{grid-column:1/-1;}
   #recordEditor .profile-head,#recordEditor .profile-actions{
     display:flex;gap:6px;align-items:center;flex-wrap:wrap;
   }
   #recordEditor .profile-head input{flex:1;min-width:110px;}
   #recordEditor .profile-head button{padding:6px 9px;}
   #recordEditor .profile-head button:disabled{opacity:.35;cursor:default;}
-  #recordEditor .profile-row textarea{margin-top:8px;resize:vertical;line-height:1.6;}
-  #recordEditor .profile-row label{display:flex;gap:6px;align-items:center;margin:6px 0 0;font-size:14px;}
+  #recordEditor .profile-row textarea{grid-column:1/-1;resize:vertical;line-height:1.6;field-sizing:content;min-height:44px;max-height:38vh;}
+  #recordEditor .profile-row label{display:flex;gap:6px;align-items:center;margin:0;font-size:13px;}
   #recordEditor .profile-row input[type=checkbox]{width:17px;height:17px;accent-color:var(--brass);}
   #recordEditor .profile-actions button{color:var(--star);}
   #recordEditor .profile-choices{padding:10px 0;}
   #recordEditor .profile-choices button{margin:3px;white-space:normal;max-width:100%;overflow-wrap:anywhere;}
   #recordEditor .profile-choices small{display:block;margin:6px 3px;color:var(--ink-dim);}
+  #recordEditor [hidden]{display:none!important;}
+  #recordEditor h2{font-size:20px;margin:16px 0 10px;}
+  #recordEditor .template-bar{display:flex;gap:8px;align-items:center;}
+  #recordEditor .template-bar select{min-width:0;flex:1;color:var(--star);}
+  #recordEditor .template-bar button{flex:none;}
+  #recordEditor .template-panel{margin:8px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--void);}
+  #recordEditor .template-panel small{display:block;color:var(--ink-dim);margin-bottom:8px;}
+  #recordEditor .field-options,#recordEditor .template-tools{display:flex;flex-wrap:wrap;gap:6px;}
+  #recordEditor .template-tools{border-top:1px solid var(--line);margin:12px 0 8px;padding-top:12px;}
+  #recordEditor .template-panel button{white-space:normal;overflow-wrap:anywhere;max-width:100%;padding:7px 10px;}
+  #recordEditor .field-options [aria-pressed="true"]{background:#204643;color:#b7f6e7;border-color:#519385;}
+  #recordEditor .field-options [aria-pressed="true"]::before{content:"✓ ";}
+  #recordEditor .template-status{color:#94e1ce;font-size:14px;overflow-wrap:anywhere;}
+  #recordEditor .record-body>label:has(>textarea) textarea{min-height:86px;resize:vertical;line-height:1.55;}
+  @media(max-width:520px){
+    #recordEditor{padding:0 13px;max-height:94dvh;}
+    #recordEditor .template-bar button{padding:8px;}
+  }
   @media(max-width:750px){
     #notebook[open]{grid-template:60px auto minmax(0,1fr)/minmax(0,1fr);}
     #notebook nav{display:flex;padding:4px;}
@@ -1723,6 +1745,7 @@
           if(!Array.isArray(parsed.ideas)) parsed.ideas = [];
           const data=plotData(parsed);
           parsed.records=data.records;
+          parsed.formTemplates=data.formTemplates;
           parsed.timelineLinks=data.timelineLinks;
           parsed.hiddenTimelineLinks=data.hiddenTimelineLinks;
           if(parsed.currentNodeId === undefined) parsed.currentNodeId = null;
@@ -4969,6 +4992,7 @@
   const nav = notebook.querySelector('nav');
   const certainty = ['検討中','仮決定','確定','没案'];
   const profilePresets = ['最終目的','現在の目的','動機','秘密','恐れ','優先順位','計画','誤算','保険'];
+  const personalFields=['年齢','誕生日','所属','階級','役職','権限','上司','部下','性格','容姿','特徴','備考','初登場','物語での役割','口調','偽名','正体'];
   const fields = {
     人物:{名前:'短'},
     時点:{日時:'短',補足:'文'},
@@ -4983,6 +5007,26 @@
     地点:{地名:'短',横位置:'数',縦位置:'数',人物:'人物',事件:'事件',時点:'時点'}
   };
   const required = {行動:['時点'],認識:['対象','時点','認識'],関係:['相手','関係']};
+  // Presets describe the form only. Never copy record text or references into a template.
+  const formPresets={
+    人物:{
+      '名前だけ':[], '基本プロフィール':['年齢','所属','性格','特徴'],
+      '役職中心':['所属','階級','役職','権限'], '主要人物':['年齢','所属','性格','最終目的','現在の目的','秘密'],
+      '脇役':['物語での役割','初登場','特徴'], '敵役':['最終目的','動機','計画','誤算','保険'],
+      '正体・偽名':['偽名','正体','秘密'], '目的と行動原理':profilePresets
+    },
+    行動:{
+      '基本':['場所'], '行動だけ':[], '事件を追う':['場所','事件','シーン'],
+      '感情の変化':['感情','気分'], '目的と心理':['現在の目的','感情','気分'],
+      '擬態・偽名':['場所','事件','外見上の人物','偽名']
+    },
+    事件:{'基本':['発生','真相'],'開示順':['発生','シーン']},
+    未解決:{'基本':['優先度','状態','回答'],'人物と事件':['人物','事件','時点','回答']},
+    分岐:{'基本':['展開','メリット','デメリット','採否']},
+    証拠:{'基本':['事件','発見者','信頼性'],'真偽と解釈':['真偽','解釈','解釈の妥当性']},
+    辞典:{'基本':['分類','出典','内容']},
+    地点:{'基本':['横位置','縦位置','時点']}
+  };
   const tabs = ['集中','タイムライン','真相と認識','未解決','人物','開示順','分岐','相関図','証拠','感情','辞典','地図','進捗','検索・出力','没案','履歴'];
   let tab, who, when, incident, query, openOnly;
   const records = ()=>state.records || [];
@@ -5055,6 +5099,7 @@
       k+'　'+(fields[t]||t==='対象'||t==='シーン'?name(t,r[k]):r[k]));
     if(r.type==='行動'&&participants(r).length>1)
       lines.splice(1,0,'同行者　'+participants(r).slice(1).map(id=>name('人物',id)).join('・'));
+    for(const f of extraFields(r)) if(f.value) lines.push(f.label+'　'+f.value);
     return lines.join('\n');
   }
   function defaultFocus(label){
@@ -5144,19 +5189,19 @@
       }
     };
   }
-  function profileEditor(form,person){
+  function extraFields(r){
+    return Array.isArray(r.extraFields)?r.extraFields.filter(f=>typeof f?.label==='string'&&typeof f.value==='string'):[];
+  }
+  function profileEditor(form,type,record,onChange){
+    const personal=type==='人物';
     const list=el('div',form);
     const actions=el('div',form,null,'profile-actions');
+    actions.hidden=!personal;
     const choices=el('div',form,null,'profile-choices');
     const toggle=action(actions,'＋ 項目を追加',()=>showChoices(choices.hidden));
     action(actions,'＋ 自由項目',()=>appendField());
     const reusable=new Set();
-    for(const other of rows('人物')){
-      if(other===person) continue;
-      for(const {label} of profileOf(other)){
-        if(!profilePresets.includes(label)) reusable.add(label);
-      }
-    }
+    for(const other of rows(type)) for(const {label} of personal?profileOf(other):extraFields(other)) reusable.add(label);
     function showChoices(open){
       choices.hidden=!open;
       toggle.setAttribute('aria-expanded',String(open));
@@ -5169,24 +5214,30 @@
         el('small',choices,title);
         for(const label of available) action(choices,label,()=>appendField(label));
       }
-      group('よく使う項目',profilePresets);
-      group('この作品で使った項目',[...reusable]);
+      group('プロフィール',personalFields);
+      group('目的と行動原理',profilePresets);
+      group('この作品で使った項目',[...reusable].filter(k=>!personalFields.includes(k)&&!profilePresets.includes(k)));
       if(!choices.childElementCount) el('small',choices,'ほかの項目は「＋ 自由項目」で追加できます。');
       choices.scrollIntoView({block:'nearest'});
     }
-    function refresh(){
+    function refresh(notify=true){
       showChoices(false);
       for(const row of list.children){
         row.querySelector('.up').disabled=!row.previousElementSibling;
         row.querySelector('.down').disabled=!row.nextElementSibling;
         row.querySelector('.field-name').setCustomValidity('');
       }
+      if(notify) onChange();
     }
     function appendField(label='',value='',focus=defaultFocus(label),initial=false){
       const row=el('div',list,null,'profile-row');
+      const editLabel=action(row,'',()=>{
+        setEditing(head.hidden);
+        if(!head.hidden) title.focus();
+      },'field-toggle');
       const head=el('div',row,null,'profile-head');
       const title=el('input',head,null,'field-name');
-      title.placeholder='項目名（例：口癖）';
+      title.placeholder=personal?'項目名（例：口癖）':'項目名（例：目撃者）';
       title.setAttribute('aria-label','項目名');
       title.required=true;
       title.value=label;
@@ -5208,17 +5259,29 @@
       remove.title='項目を外す';
       remove.setAttribute('aria-label',remove.title);
       const content=el('textarea',row);
+      content.rows=1;
       content.placeholder='内容を記入';
       content.value=value;
       const pin=el('label',row);
+      head.before(pin);
+      pin.hidden=!personal;
       const check=el('input',pin);
       check.type='checkbox';
-      check.checked=focus;
+      check.checked=personal&&focus;
+      check.onchange=()=>refresh();
       pin.append('集中に表示');
+      function setEditing(open){
+        head.hidden=!open;
+        editLabel.setAttribute('aria-expanded',String(open));
+        editLabel.textContent=open?'項目の編集を閉じる':title.value.trim()||'項目名を入力';
+      }
+      editLabel.title='項目名の変更・並べ替え・削除';
+      title.oninvalid=()=>setEditing(true);
+      setEditing(!label);
       function updateLabel(){
         const text=title.value.trim();
         content.setAttribute('aria-label',text||'項目の内容');
-        content.name=profilePresets.includes(text)?text:'';
+        content.name=personal&&profilePresets.includes(text)?text:'';
       }
       title.oninput=()=>{updateLabel();refresh();};
       updateLabel();
@@ -5228,12 +5291,29 @@
         row.scrollIntoView({block:'nearest'});
       }
     }
-    for(const f of profileOf(person)) appendField(f.label,f.value,f.focus,true);
-    refresh();
+    for(const f of personal?profileOf(record):extraFields(record)) appendField(f.label,f.value,f.focus,true);
+    refresh(false);
+    function apply(labels){
+      // Preserve filled rows (even unnamed drafts) and their focus flags across switches.
+      const remaining=new Set(list.children);
+      for(const {label,focus} of labels){
+        const row=[...remaining].find(x=>x.querySelector('.field-name').value.trim()===label);
+        if(row){
+          list.append(row);
+          if(personal&&!row.querySelector('textarea').value.trim()) row.querySelector('[type=checkbox]').checked=focus;
+          remaining.delete(row);
+        }else appendField(label,'',focus,true);
+      }
+      for(const row of remaining){
+        if(row.querySelector('textarea').value.trim()) list.append(row);
+        else row.remove();
+      }
+      refresh(false);
+    }
     // Keep edits local to the dialog until Save, including removals and ordering.
-    return ()=>{
+    function read(){
       const result=[];
-      const used=new Set(['名前','確定度']);
+      const used=new Set([...Object.keys(fields[type]),'確定度',...(type==='行動'?['同行者']:[])]);
       for(const row of list.children){
         const title=row.querySelector('.field-name');
         const label=title.value.trim();
@@ -5246,7 +5326,8 @@
         result.push({label,value:row.querySelector('textarea').value.trim(),focus:row.querySelector('input[type=checkbox]').checked});
       }
       return result;
-    };
+    }
+    return {read,apply,list,reusable,appendField,removeEmpty(row){row.remove();refresh();}};
   }
   function commit(fn){
     pushHistory();
@@ -5302,6 +5383,192 @@
       return ids;
     };
   }
+  function validTemplates(items){
+    if(!Array.isArray(items)) return [];
+    return items.filter(t=>t&&Object.hasOwn(fields,t.type)&&typeof t.name==='string'&&
+      Array.isArray(t.keys)&&t.keys.every(k=>typeof k==='string')&&Array.isArray(t.extra)&&
+      t.extra.every(f=>typeof f?.label==='string'&&f.label.trim()&&typeof f.focus==='boolean'));
+  }
+  function formOptions(header,body,type,old,controls,copyButton){
+    const personal=type==='人物';
+    const fixed=k=>controls[k].required||(type==='行動'&&k==='行動');
+    const keys=Object.keys(controls).filter(k=>!fixed(k));
+    const extra=profileEditor(body,type,old||{},customize);
+    if(personal) body.append(controls.確定度.parentElement);
+    const bar=el('div',header,null,'template-bar');
+    const select=el('select',bar);
+    select.setAttribute('aria-label','入力テンプレート');
+    const toggle=action(bar,'項目を選ぶ',()=>expand(panel.hidden));
+    const panel=el('div',header,null,'template-panel');
+    el('small',panel,'使う項目を選択。入力済みの欄は切り替えても残ります。');
+    const choices=el('div',panel,null,'field-options');
+    const tools=el('div',panel,null,'template-tools');
+    const status=el('div',header,null,'template-status');
+    status.setAttribute('role','status');
+    const libraryKey='hoshizu-form-library-v1';
+    const project=()=>validTemplates(state.formTemplates).filter(t=>t.type===type);
+    const library=()=>{
+      try{return validTemplates(JSON.parse(localStorage.getItem(libraryKey))).filter(t=>t.name);}
+      catch{return [];}
+    };
+    const defaults=()=>project().find(t=>!t.name);
+    const preset=(name,labels)=>({type,name,keys:personal?[]:labels,
+      extra:personal?labels.map(label=>({label,focus:defaultFocus(label)})):[]});
+    const presets=Object.entries(formPresets[type]||{}).map(([title,labels])=>preset(title,labels));
+    if(!presets.length) presets.push(preset('基本',keys.filter(k=>k!=='確定度')));
+    if(!personal&&type!=='行動'&&presets[0].keys.length) presets.push(preset('最小限',[]));
+    presets.push({type,name:personal?'名前と確定度':'全項目',keys,extra:[]});
+    const options=[];
+    function menu(selected){
+      options.length=0;
+      select.replaceChildren();
+      const current=new Option('カスタム','');
+      current.disabled=true;
+      select.add(current);
+      function add(group,title,template,custom=false){
+        const index=String(options.push({template,custom})-1);
+        group.append(new Option(title,index));
+        if(selected&&selected.name===template.name&&selected.custom===custom) select.value=index;
+      }
+      if(defaults()) add(select,'作品のデフォルト',defaults());
+      function group(title,list,custom){
+        if(!list.length) return;
+        const g=el('optgroup',select);
+        g.label=title;
+        for(const t of list) add(g,t.name,t,custom);
+      }
+      const saved=project().filter(t=>t.name);
+      group('この作品',saved,true);
+      group('この端末',library().filter(t=>t.type===type&&!saved.some(s=>s.name===t.name)),true);
+      group('標準',presets,false);
+      if(!selected) select.value='';
+      updateTools();
+    }
+    function updateTools(){
+      remove.hidden=!options[select.value]?.custom;
+      reset.hidden=!defaults();
+    }
+    function expand(open){
+      panel.hidden=!open;
+      toggle.setAttribute('aria-expanded',String(open));
+      toggle.textContent=open?'閉じる':'項目を選ぶ';
+      if(open) draw();
+    }
+    function customize(){
+      status.textContent='';
+      select.value='';
+      updateTools();
+      if(!panel.hidden) draw();
+    }
+    const visible=()=>keys.filter(k=>!controls[k].parentElement.hidden);
+    function filled(k){
+      const t=k==='確定度'?certainty:fields[type][k];
+      const value=controls[k].value.trim();
+      return value!==''&&value!==(Array.isArray(t)?t[0]:t==='数'?'50':'');
+    }
+    function show(chosen){
+      for(const k of keys) controls[k].parentElement.hidden=!chosen.includes(k)&&!filled(k);
+      if(copyButton) copyButton.hidden=!visible().includes('シーン')||!visible().includes('展開');
+    }
+    function apply(t){
+      show(t.keys);
+      extra.apply(t.extra);
+      const kept=visible().some(k=>!t.keys.includes(k))||extra.list.childElementCount>t.extra.length;
+      status.textContent=kept?'入力済みの欄も表示しています。':'';
+      if(!panel.hidden) draw();
+      updateTools();
+    }
+    select.onchange=()=>apply(options[select.value].template);
+    function draw(){
+      choices.replaceChildren();
+      for(const k of keys){
+        const label=controls[k].parentElement;
+        const button=action(choices,k,()=>{
+          if(!label.hidden&&filled(k)){
+            status.textContent='「'+k+'」は入力済みです。空欄か初期値に戻すと外せます。';
+            return;
+          }
+          label.hidden=!label.hidden;
+          show(visible());
+          customize();
+        });
+        button.setAttribute('aria-label',k);
+        button.setAttribute('aria-pressed',String(!label.hidden));
+      }
+      const names=new Set(personal?[...personalFields,...profilePresets]:[]);
+      for(const label of extra.reusable) names.add(label);
+      const rows=new Map(Array.from(extra.list.children,row=>[row.querySelector('.field-name').value.trim(),row]));
+      for(const label of rows.keys()) if(label) names.add(label);
+      for(const label of names){
+        const row=rows.get(label);
+        const button=action(choices,label,()=>{
+          if(row){
+            if(row.querySelector('textarea').value.trim()){
+              status.textContent='「'+label+'」は入力済みです。外すには項目の × を押してください。';
+              return;
+            }
+            extra.removeEmpty(row);
+          }else{
+            extra.appendField(label,'',defaultFocus(label),true);
+            customize();
+          }
+        });
+        button.setAttribute('aria-label',label);
+        button.setAttribute('aria-pressed',String(!!row));
+      }
+      action(choices,'＋ 自由項目',()=>{expand(false);extra.appendField();});
+    }
+    // Store the current project's copy in the graph for sync and backup. A named
+    // layout is also available to other works in this browser, without values.
+    function storeTemplate(name,t){
+      const replace=list=>{
+        const next=list.filter(s=>s.type!==type||s.name!==name);
+        if(t) next.push(t);
+        return next;
+      };
+      commit(()=>state.formTemplates=replace(validTemplates(state.formTemplates)));
+      let local=true;
+      if(name){
+        try{localStorage.setItem(libraryKey,JSON.stringify(replace(library())));}
+        catch{local=false;}
+      }
+      menu(t?{name,custom:!!name}:null);
+      if(!local) status.textContent='作品には反映しましたが、端末の一覧を更新できませんでした。';
+      else if(t) status.textContent=name?'「'+name+'」を保存しました。':'この作品の「'+type+'」のデフォルトにしました。';
+      else status.textContent=name?'テンプレートを削除しました。':'次の新規作成から初期設定に戻ります。';
+    }
+    function saveTemplate(named){
+      const entries=extra.read();
+      if(!entries) return;
+      const name=named?prompt('テンプレート名',options[select.value]?.custom?options[select.value].template.name:'')?.trim():'';
+      if(named&&!name) return;
+      if(named&&[...project(),...library()].some(t=>t.type===type&&t.name===name)&&
+         !confirm('この作品と端末の「'+name+'」を上書きしますか？')) return;
+      storeTemplate(name,{type,name,keys:visible(),extra:entries.map(({label,focus})=>({label,focus}))});
+    }
+    action(tools,'作品のデフォルトにする',()=>saveTemplate(false),'primary');
+    action(tools,'名前を付けて保存',()=>saveTemplate(true));
+    const remove=action(tools,'テンプレートを削除',()=>{
+      const {name}=options[select.value].template;
+      if(confirm('この作品と端末の「'+name+'」を削除しますか？ 既存の記録とデフォルトは残ります。')) storeTemplate(name,null);
+    });
+    const reset=action(tools,'デフォルトを解除',()=>storeTemplate('',null));
+    el('small',panel,'デフォルトはこの作品の新規作成用です。名前を付けると、この端末の別作品でも使えます。項目の設定だけをすぐに保存します。');
+    expand(false);
+    if(old){
+      menu(null);
+      show(Array.isArray(old.inputKeys)?old.inputKeys:presets[0].keys);
+    }else{
+      const initial=defaults()||presets[0];
+      menu({name:initial.name,custom:false});
+      apply(initial);
+    }
+    if(type==='行動'&&tab==='感情'){
+      show([...visible(),'気分','感情']);
+      customize();
+    }
+    return {visible,read:extra.read};
+  }
   function edit(type,old,defaults={}){
     const form=recordEditor.querySelector('form');
     form.replaceChildren();
@@ -5309,9 +5576,11 @@
     const joint=type==='行動'&&(values.joint||participants(values).length>1);
     el('h2',form,(joint?'連携ノード':type)+(old?'を編集':'を追加'));
     const controls={};
-    let readProfile,readParticipants;
+    const header=el('div',form);
+    const body=el('div',form,null,'record-body');
+    let readParticipants,copyButton;
     for(const [key,t] of Object.entries({...fields[type],確定度:certainty})){
-      const label=el('label',form,key+(t==='数'?'（0〜100%）':''));
+      const label=el('label',body,key+(t==='数'?'（0〜100%）':''));
       let input;
       if(['短','文','数'].includes(t)){
         input=el(t==='文'?'textarea':'input',label);
@@ -5322,16 +5591,16 @@
       if(input.required) label.firstChild.appendData(' *');
       input.name=key;
       controls[key]=input;
-      if(type==='行動'&&key==='人物') readParticipants=participantEditor(form,input,values);
-      if(type==='人物' && key==='名前') readProfile=profileEditor(form,values);
+      if(type==='行動'&&key==='人物') readParticipants=participantEditor(body,input,values);
     }
     if(type==='分岐'){
-      action(form,'選択シーンの本文を複製',()=>{
+      copyButton=action(body,'選択シーンの本文を複製',()=>{
         const n=state.nodes.find(n=>n.id===controls.シーン.value);
         if(!n) return controls.シーン.focus();
         if(!controls.展開.value||confirm('案の展開を選択シーンの本文で置き換えますか？')) controls.展開.value=n.text;
       });
     }
+    const layout=formOptions(header,body,type,old||(defaults.id?defaults:null),controls,copyButton);
     const footer=el('footer',form);
     const oldViews=type==='行動'&&old?actionViews(old):[];
     function detachViews(views){
@@ -5366,10 +5635,11 @@
         r[k]=input.value.trim();
         if(input.required&&!r[k]) return input.focus();
       }
-      if(readProfile){
-        r.profile=readProfile();
-        if(!r.profile) return;
-      }
+      const extras=layout.read();
+      if(!extras) return;
+      r.inputKeys=layout.visible();
+      if(type==='人物') r.profile=extras;
+      else if(extras.length||values.extraFields) r.extraFields=extras;
       if(['人物','事件','時点'].includes(type)){
         const key=Object.keys(fields[type])[0];
         if(!archived(r)&&rows(type).some(x=>x!==old&&x[key]===r[key])) return alert('同じ名前の記録があります。');
@@ -7229,6 +7499,7 @@
 
   function plotData(graph){
     return {
+      formTemplates: validTemplates(graph.formTemplates),
       records: Array.isArray(graph.records) ? graph.records.filter(r=>r && typeof r.id==='string' && Object.hasOwn(fields,r.type)) : [],
       hiddenTimelineLinks: Array.isArray(graph.hiddenTimelineLinks) ? graph.hiddenTimelineLinks.filter(l=>l &&
         typeof l.from==='string' && typeof l.to==='string' && l.from!==l.to) : [],
