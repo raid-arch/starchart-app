@@ -1,6 +1,6 @@
 {
   "name":"星図　持ち出し版",
-  "short_name":"星図 執筆",
+  "short_name":"星図 持ち出し",
   "lang":"ja",
   "start_url":"./",
   "scope":"./",
@@ -8,7 +8,7 @@
   "theme_color":"#10192c",
   "background_color":"#0a1120",
   "icons":[
-    {"src":"./icon-192.png","type":"image/png","sizes":"192x192"},
-    {"src":"./icon-512.png","type":"image/png","sizes":"512x512"}
+    {"src":"../icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"../icon-512.png","type":"image/png","sizes":"512x512"}
   ]
 }

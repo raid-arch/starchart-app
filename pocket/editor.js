@@ -8,7 +8,8 @@ let db,record,aes,relay,relayReady,ready=false,returned=false,onlinePC=false;
 let writes=Promise.resolve(),writeProblem=false,pendingText,loopTimer;
 const route=Array.from(fragment.keys())[0]?.split('/')||[];
 const menu=action(bar,'持ち出し',showMenu,'pocket-menu');
-const here=()=>location.replace('./');
+const installed=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const here=()=>location.replace('./?list');
 take.hidden=true;exportDraft.hidden=true;menu.hidden=true;
 back.textContent='‹ 一覧';
 back.onclick=async()=>{
@@ -121,7 +122,8 @@ function exportCopy(){
 function showMenu(){
   panelTitle('持ち出し中');
   el('h3',panel,record.work.name);
-  el('p',panel,'このページをブックマークしておくと、外出先で閉じても開き直せます。PCを切ってもこの端末で書けます。ブラウザのデータを消さず、同じブラウザでこのページを開いてください。');
+  el('p',panel,'PCを切ってもこの端末で書けます。閉じる前に「保存済み」を確認し、ブラウザのデータは消さないでください。');
+  if(!installed)el('p',panel,'閉じた後は、同じブラウザで持ち出し版を開きます。「‹ 一覧」をブックマークするか、Androidでは一覧をホーム画面に追加してください。以前の星図アイコンは通常版を開きます。');
   el('p',panel,onlinePC?'PCに接続中です。PCで続きを書くときは編集権を戻してください。':'自宅Wi-FiでPCの星図を起動すると自動で同期します。つながらない場合は「接続用タブを開く」をお試しください。');
   safeAction(panel,'PCに戻す',async()=>{panel.close();await requestReturn();},'primary');
   action(panel,'今すぐ同期',()=>{panel.close();cycle();});
@@ -195,6 +197,7 @@ function showReceipt(){
 function openLocal(){
   window.history.replaceState(null,'','./#open/'+id);
   loadWork(record.work);
+  document.title='星図 持ち出し ｜ '+record.work.name;
   startEditing();
   ready=true;
   homeSession.changed=onChange;
@@ -299,21 +302,37 @@ async function startPocket(){
     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
   });
   if(!route[1]){
-    back.hidden=true;
-    help('同じ端末・同じブラウザで開きます。持ち出し中はこのページをブックマークしてください。');
     const list=await transaction('getAll');
-    for(const item of list.sort((a,b)=>b.time-a.time)){
-      const b=action(page,item.work.name,()=>location.assign('./#open/'+item.id),'mobile-work');
-      el('small',b,({pending:'受け取り待ち',returning:'返却待ち',active:'このスマホで編集中',returned:'返却済み'})[item.phase]);
+    const away=list.filter(item=>item.phase!=='returned');
+    if(installed&&!params.has('list')&&away.length===1&&away[0].phase==='active'){
+      route.push('open',away[0].id);
+    }else{
+      back.hidden=true;
+      help('持ち出した作品はこの端末のブラウザに保存されています。');
+      for(const item of list.sort((a,b)=>b.time-a.time)){
+        const b=action(page,item.work.name,()=>location.assign('./#open/'+item.id),'mobile-work');
+        el('small',b,({pending:'受け取り待ち',returning:'返却待ち',active:'このスマホで編集中',returned:'返却済み'})[item.phase]);
+      }
+      if(!list.length)el('p',page,'作品が見つかりません。持ち出し済みなら、QRコードを開いたブラウザでこの一覧を開いてください。初めての方はPCの作品一覧で「スマホに持ち出す」を選びます。');
+      if(!installed){
+        el('h3',page,'次に開くとき');
+        el('p',page,'この一覧をブックマークしてください。Androidでは Chrome の「︙」→「ホーム画面に追加」で「星図 持ち出し」を追加できます。以前の星図アイコンは通常版を開きます。');
+        const install=document.getElementById('installApp');
+        install.textContent='星図 持ち出しをインストール';
+        page.append(install);
+      }
+      return;
     }
-    if(!list.length)el('p',page,'PCの作品一覧から「スマホに持ち出す」を選び、QRコードを読み取ってください。');
-    return;
   }
   id=route[1];
   if(!/^[\da-f]{48}$/.test(id))throw Error('QRコードを確認してください。');
   navigator.storage?.persist?.().catch(()=>{});
   await navigator.locks.request('hoshizu-pocket-'+id,{ifAvailable:true},async lock=>{
-    if(!lock){help('この作品は別のタブで開いています。そちらに戻るか、閉じてから開き直してください。');return;}
+    if(!lock){
+      help('この作品は別のタブで開いています。そちらに戻るか、保存済みを確認してそのタブを閉じてください。');
+      action(page,'もう一度開く',()=>location.replace('./#open/'+id),'primary');
+      return;
+    }
     await openPocket(route[0]==='open'?null:route[0],route[2]);
     await new Promise(resolve=>window.addEventListener('pagehide',resolve,{once:true}));
   });
