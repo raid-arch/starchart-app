@@ -265,6 +265,7 @@ function showReader(owner,away,pc){
     reader=()=>{
       title.textContent=currentProject().name;
       const y=library.scrollTop;
+      const expanded=new Set([...content.querySelectorAll('.memo-entry[open]')].map(d=>d.dataset.memoId));
       content.replaceChildren();
       const query=search.value.trim().toLowerCase();
       function section(label,lines){
@@ -278,7 +279,13 @@ function showReader(owner,away,pc){
       section('本文',order.map(i=>nodes.get(i)).filter(Boolean).map(n=>describeNodeForAi({...n,type:typeOf(n.type).label}).slice(1).join('\n')));
       section('伏線',state.threads.map(t=>[t.name,t.stage,name('シーン',t.from),name('シーン',t.to),t.memo].filter(Boolean).join('　')));
       for(const type of Object.keys(fields))section(type,records().filter(r=>r.type===type).map(r=>[r.確定度,describe(r)].filter(Boolean).join('\n')));
-      section('メモ・付箋',[...state.notes,...state.ideas].map(n=>n.text));
+      const memos=state.ideas.filter(idea=>ideaText(idea).toLowerCase().includes(query));
+      if(memos.length){
+        el('h3',content,'メモ');
+        const list=el('div',content,null,'memo-list');
+        for(const idea of memos.reverse()) memoEntry(list,idea).open=expanded.has(idea.id);
+      }
+      section('付箋',state.notes.map(n=>n.text));
       section('駒',state.tokens.map(t=>Object.entries(t).filter(([k,v])=>k!=='id'&&v).map(([k,v])=>k+'　'+v).join('\n')));
       if(!content.childElementCount)el('p',content,query?'一致する記録はありません。':'まだ本文や資料がありません。');
       library.scrollTop=y;
@@ -306,7 +313,7 @@ function snapshot(){
     if(item&&role)item[role.endsWith('condition')?'condition':'content']=val;
   }
   const idea=find(g.ideas,'idea-id'),note=find(g.notes,'note-id'),token=find(g.tokens,'token-item-id');
-  if(idea&&role==='ideatext')idea.text=val;
+  if(idea&&role==='ideatext')idea.text=t.innerText;
   if(note&&role==='notetext')note.text=val;
   if(token&&(role==='name'||role==='skills'||t.dataset.stat))token[t.dataset.stat||role]=val;
   return w;
@@ -372,7 +379,7 @@ function finish(url){
   location.replace(url);
 }
 function noteHandoff(pending){
-  const composing=document.getElementById('ideaTextInput').value.trim();
+  const composing=['ideaTitleInput','ideaTextInput'].some(key=>document.getElementById(key).value.trim());
   const form=document.querySelector('#projectSettings[open],#recordEditor[open],#plot[open],.modal-overlay')||
     (composing&&document.getElementById('notesPage').offsetHeight?document.getElementById('notesPage'):null);
   const blocked=form||composing;
