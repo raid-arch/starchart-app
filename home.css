@@ -55,3 +55,16 @@ body:not(.home-editing)>:is(header,.canvas-wrap,.zoom-controls,.minimap),
 .home-bar .pocket-menu{margin-left:auto;color:var(--brass)}
 .home-page .mobile-work{display:block;width:100%;text-align:left;background:var(--panel);margin:10px 0;border-radius:12px}
 .home-page .mobile-work small{display:block;color:var(--star);margin-top:6px}
+.home-page .home-heading{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.home-page .home-heading h1{letter-spacing:.06em}
+.home-page .home-list .work-unit{box-shadow:0 10px 30px #02061238}
+.home-page .work-unit:focus-within,.home-page .work-unit:hover{border-color:var(--star)}
+.home-page .work-unit>button:first-child{padding:20px 20px 20px 66px;position:relative;background:linear-gradient(125deg,#1b304e,#101d33)}
+.home-page .work-unit>button:first-child::before{content:"✦";position:absolute;top:23px;left:18px;width:35px;height:35px;line-height:35px;text-align:center;font-size:21px;border-radius:50%;border:1px solid #e9c98466;color:var(--brass);background:#ffda9910}
+.home-page .work-unit>button:first-child:hover{background:#203657}
+.home-page .work-unit strong{line-height:1.55;margin-bottom:4px}
+.home-page .work-unit .carry-action{font-size:14px;padding:10px 20px}
+.home-page .work-unit .carry-action:hover{background:#213958}
+.home-bar{background:var(--void)}
+.home-bar button:not(.primary){background:var(--panel);border-color:var(--line)}
+.home-bar button:not(.primary):hover{color:var(--brass);border-color:var(--brass)}
