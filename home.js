@@ -111,6 +111,7 @@ async function showPairing(){
 async function settings(){
   const data=await api('list');
   panelTitle('設定');
+  if(homeSession.editing) action(panel,'作品設定',()=>{panel.close();openProjectSettings();});
   if(data.pc){
     el('h3',panel,'スマホ連携');
     el('p',panel,'ウィンドウを閉じても同期は続きます。停止するには、Windowsの通知領域にある星図を右クリックして「星図を終了」を選びます。');
@@ -372,7 +373,7 @@ function finish(url){
 }
 function noteHandoff(pending){
   const composing=document.getElementById('ideaTextInput').value.trim();
-  const form=document.querySelector('#recordEditor[open],#plot[open],.modal-overlay')||
+  const form=document.querySelector('#projectSettings[open],#recordEditor[open],#plot[open],.modal-overlay')||
     (composing&&document.getElementById('notesPage').offsetHeight?document.getElementById('notesPage'):null);
   const blocked=form||composing;
   const note=document.getElementById('home-handoff');

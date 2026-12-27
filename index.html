@@ -904,8 +904,13 @@
   }
   #notebook[open]{display:grid;grid-template:60px minmax(0,1fr)/170px minmax(0,1fr);}
   #notebook::backdrop,#recordEditor::backdrop{background:#030916c9;}
-  #notebook h2{grid-column:1/-1;margin:0;padding:10px 20px;font-size:21px;border-bottom:1px solid var(--line);}
-  #notebook h2 button{float:right;}
+  #notebook h2{grid-column:1/-1;margin:0;padding:6px 16px;font-size:21px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:4px;}
+  #notebook h2 span{margin-right:auto;}
+  #notebook #menuSettings{color:var(--star);}
+  @media(max-width:520px){
+    #notebook h2{font-size:17px;padding:6px 9px;}
+    #notebook h2 button{padding:8px;margin:0;font-size:13px;}
+  }
   #notebook nav{overflow:auto;padding:12px;background:var(--void);}
   #notebook nav button{display:block;text-align:left;width:100%;border:0;background:none;color:var(--ink-dim);}
   #notebook nav button.active{color:var(--brass);background:var(--panel-2);}
@@ -1125,6 +1130,30 @@
   .lane-dialog .saved button+button{border-radius:0 7px 7px 0;border-left:0;color:var(--ink-dim);}
   .lane-dialog footer{display:flex;justify-content:flex-end;align-items:center;gap:6px;}
   .lane-dialog footer small{margin-right:auto;}
+  #projectSettings{width:min(490px,95vw);max-height:94dvh;gap:10px;padding:16px;}
+  #projectSettings h3{display:flex;align-items:center;gap:12px;color:var(--brass);}
+  #projectSettings h3 small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1;font-weight:400;}
+  #projectSettings .menu-caption{display:flex;align-items:center;justify-content:space-between;}
+  #projectSettings .menu-caption small{color:#a3eedf;}
+  #projectSettings .row{display:grid;grid-template-columns:repeat(4,1fr);}
+  #projectSettings .row button[aria-pressed=true]{border-color:#51988e;color:#a3eedf;background:#1e4748;}
+  #projectSettings .menu-list{overflow:auto;min-height:100px;overscroll-behavior:contain;border-block:1px solid var(--line);scroll-padding:5px;}
+  #projectSettings .menu-row{display:flex;gap:5px;align-items:center;padding:5px 0;}
+  #projectSettings .menu-row+div{border-top:1px solid #829cc31c;}
+  #projectSettings label{flex:1;min-width:0;background:none;color:var(--ink-dim);padding:7px 4px;}
+  #projectSettings label:has(:checked){color:var(--ink);}
+  #projectSettings .menu-row button{min-width:36px;height:34px;padding:0 8px;}
+  #projectSettings .menu-row button:disabled{background:transparent;opacity:.4;}
+  #projectSettings .menu-row .first{color:var(--brass);border-color:transparent;background:none;font-size:13px;}
+  #projectSettings .menu-row .first:disabled{opacity:1;}
+  #projectSettings footer{flex-wrap:wrap;}
+  #projectSettings footer small{color:#ffb1a5;}
+  @media(max-width:420px){
+    #projectSettings{padding:12px;gap:8px;}
+    #projectSettings .row{grid-template-columns:repeat(2,1fr);}
+    #projectSettings .row button{padding:7px;}
+    #projectSettings label{font-size:14px;}
+  }
   #notebook main:has(.flow-window){display:flex;flex-direction:column;gap:10px;}
   .flow-key{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;color:var(--ink-dim);font-size:13px;}
   .flow-key strong{color:var(--brass);}
@@ -1289,7 +1318,7 @@
   <footer>スマホでも星図を開く<br><a href="https://raid-arch.github.io/starchart-app/index.html" target="_blank" rel="noopener noreferrer">https://raid-arch.github.io/starchart-app/</a></footer>
 </dialog>
 <dialog id="notebook" aria-label="物語資料室">
-  <h2><button>閉じる</button>物語資料室</h2>
+  <h2><span>物語資料室</span><button id="menuSettings">作品設定</button><button id="closeNotebook">閉じる</button></h2>
   <nav aria-label="資料の種類"></nav><main></main>
 </dialog>
 <dialog id="recordEditor" aria-label="記録の編集"><form></form></dialog>
@@ -1390,6 +1419,7 @@
       <div class="details-inner">
         <div class="details-section">
           <h3>表示と操作</h3>
+          <button id="projectSettingsBtn">作品設定</button>
           <p id="updateStatus" style="font-size:14px;color:var(--ink-dim)" hidden></p>
           <label>シーンの文字サイズ <select id="fontScale"><option value="14">小</option><option value="16" selected>標準</option><option value="18">大</option><option value="20">特大</option></select></label>
           <button id="deviceSyncBtn">PC・スマホ同期</button>
@@ -1746,6 +1776,7 @@
           const data=plotData(parsed);
           parsed.records=data.records;
           parsed.formTemplates=data.formTemplates;
+          parsed.notebookMenu=data.notebookMenu;
           parsed.timelineLinks=data.timelineLinks;
           parsed.hiddenTimelineLinks=data.hiddenTimelineLinks;
           if(parsed.currentNodeId === undefined) parsed.currentNodeId = null;
@@ -7222,6 +7253,112 @@
     }
   }
 
+  // Only the navigation changes. Records and direct links from scenes stay available.
+  function notebookTabs(){
+    const saved=Array.isArray(state.notebookMenu)?state.notebookMenu:[];
+    const visible=[...new Set(saved.filter(t=>tabs.includes(t)))];
+    return visible.length?visible:tabs;
+  }
+  function openProjectSettings(){
+    if(homeSession&&!homeSession.editing) return;
+    detailsPanel.classList.remove('open');
+    const dialog=el('dialog',document.body,null,'lane-dialog');
+    dialog.id='projectSettings';
+    dialog.setAttribute('aria-label','作品設定');
+    dialog.onclose=()=>dialog.remove();
+    const title=el('h3',dialog,'作品設定');
+    el('small',title,currentProject().name);
+    const caption=el('div',dialog,null,'menu-caption');
+    el('b',caption,'資料室のメニュー');
+    const count=el('small',caption);
+    count.setAttribute('aria-live','polite');
+    el('small',dialog,'先頭の項目が最初に開きます。チェックを外しても記録は残ります。');
+    const shortcuts=el('div',dialog,null,'row');
+    const presets=[
+      ['シンプル',['タイムライン','人物','未解決','検索・出力']],
+      ['ミステリー',['タイムライン','真相と認識','人物','相関図','証拠','未解決','開示順','集中','検索・出力']],
+      ['人物中心',['人物','相関図','感情','タイムライン','集中','辞典','検索・出力']],
+      ['標準に戻す',tabs]
+    ].map(([name,items])=>({items,button:action(shortcuts,name,()=>preset(items))}));
+    const list=el('div',dialog,null,'menu-list');
+    const footer=el('footer',dialog);
+    const warning=el('small',footer);
+    warning.setAttribute('role','alert');
+    action(footer,'キャンセル',()=>dialog.close());
+    const saveMenu=action(footer,'保存',()=>{
+      const menu=selected();
+      if(!menu.length||homeSession&&!homeSession.editing) return;
+      dialog.close();
+      pushHistory();
+      state.notebookMenu=menu;
+      save();flushSave();
+      if(notebook.open){
+        if(!menu.includes(tab)){tab=menu[0];desk.scrollTop=0;}
+        repaint();
+      }
+    },'primary');
+    const rows=new Map();
+    let order;
+    const selected=()=>order.filter(t=>rows.get(t).box.checked);
+    function refresh(){
+      const active=selected();
+      count.textContent=active.length+' / '+tabs.length+' 表示';
+      for(const {button,items} of presets){
+        const match=active.length===items.length&&items.every((t,i)=>active[i]===t);
+        button.setAttribute('aria-pressed',String(match));
+      }
+      saveMenu.disabled=!active.length;
+      warning.textContent=active.length?'':'1項目以上選んでください';
+      for(const t of order){
+        const {first,up,down}=rows.get(t);
+        const i=active.indexOf(t);
+        first.hidden=up.hidden=down.hidden=i<0;
+        first.disabled=up.disabled=i===0;
+        first.textContent=i===0?'先頭':'先頭へ';
+        down.disabled=i===active.length-1;
+      }
+    }
+    function move(t,delta){
+      const active=selected();
+      const target=delta===0?active[0]:active[active.indexOf(t)+delta];
+      if(!target||target===t) return;
+      const row=rows.get(t).row;
+      order.splice(order.indexOf(t),1);
+      order.splice(order.indexOf(target)+(delta>0?1:0),0,t);
+      if(delta>0) rows.get(target).row.after(row);
+      else rows.get(target).row.before(row);
+      refresh();
+      rows.get(t).box.focus({preventScroll:true});
+      row.scrollIntoView({block:'nearest'});
+    }
+    for(const t of tabs){
+      const row=el('div',list,null,'menu-row');
+      const label=el('label',row);
+      const box=el('input',label);
+      box.type='checkbox';
+      box.onchange=refresh;
+      label.append(t);
+      const first=action(row,'先頭へ',()=>move(t,0),'first');
+      const up=action(row,'↑',()=>move(t,-1));
+      const down=action(row,'↓',()=>move(t,1));
+      first.setAttribute('aria-label',t+'を先頭へ');
+      up.setAttribute('aria-label',t+'を上へ');
+      down.setAttribute('aria-label',t+'を下へ');
+      rows.set(t,{row,box,first,up,down});
+    }
+    function preset(visible){
+      order=[...visible,...tabs.filter(t=>!visible.includes(t))];
+      for(const t of order){
+        const {row,box}=rows.get(t);
+        box.checked=visible.includes(t);
+        list.append(row);
+      }
+      refresh();
+      list.scrollTop=0;
+    }
+    preset(notebookTabs());
+    dialog.showModal();
+  }
   function repaint(){
     const lastChart=desk.querySelector('.relation-window');
     const chartScroll=lastChart&&{left:lastChart.scrollLeft,top:lastChart.scrollTop,focus:lastChart.dataset.focus};
@@ -7229,7 +7366,9 @@
     const scroll=previousPane&&{left:previousPane.scrollLeft,top:previousPane.scrollTop};
     stopDiagram();
     nav.replaceChildren();
-    for(const t of tabs) action(nav,t,()=>{tab=t;desk.scrollTop=0;repaint();},tab===t?'active':'');
+    const visibleTabs=notebookTabs();
+    for(const t of visibleTabs) action(nav,t,()=>{tab=t;desk.scrollTop=0;repaint();},tab===t?'active':'');
+    nav.querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
     desk.replaceChildren();
     const people=rows('人物'), times=rows('時点'), events=rows('事件');
     const valid=(list,id)=>list.find(r=>r.id===id)?.id||list[0]?.id||'';
@@ -7442,6 +7581,7 @@
           action(list,new Date(entry.time).toLocaleString('ja-JP')+'　復元',()=>{
             if(id!==activeProjectId||!confirm('この時点のシーンと資料を復元しますか？')) return;
             pushHistory();state=structuredClone(entry.graph);
+            if(!notebookTabs().includes(tab)) tab=notebookTabs()[0];
             selectedIds.clear();render();renderTokenList();applyViewport();save();flushSave();repaint();
           });
         }
@@ -7464,10 +7604,14 @@
   }
 
   document.getElementById('notebookBtn').onclick=()=>{
-    tab='集中';who=when=incident=query=relationFocus='';openOnly=true;
-    repaint();notebook.showModal();
+    tab=notebookTabs()[0];who=when=incident=query=relationFocus='';openOnly=true;
+    notebook.showModal();
+    desk.scrollTop=0;
+    repaint();
   };
-  notebook.querySelector('button').onclick=()=>notebook.close();
+  document.getElementById('menuSettings').onclick=openProjectSettings;
+  document.getElementById('projectSettingsBtn').onclick=openProjectSettings;
+  document.getElementById('closeNotebook').onclick=()=>notebook.close();
 
   // Separate, bounded per-project snapshots. Never include history in exports.
   let archiveDB;
@@ -7500,6 +7644,7 @@
   function plotData(graph){
     return {
       formTemplates: validTemplates(graph.formTemplates),
+      notebookMenu: Array.isArray(graph.notebookMenu)?graph.notebookMenu.filter(t=>typeof t==='string'):[],
       records: Array.isArray(graph.records) ? graph.records.filter(r=>r && typeof r.id==='string' && Object.hasOwn(fields,r.type)) : [],
       hiddenTimelineLinks: Array.isArray(graph.hiddenTimelineLinks) ? graph.hiddenTimelineLinks.filter(l=>l &&
         typeof l.from==='string' && typeof l.to==='string' && l.from!==l.to) : [],
@@ -8086,7 +8231,7 @@
   document.getElementById('undoBtn').addEventListener('click', undo);
   document.getElementById('redoBtn').addEventListener('click', redo);
   window.addEventListener('keydown', (e)=>{
-    if((homeSession && !homeSession.editing) || syncDialog.open || notebook.open || recordEditor.open || plot.open || guide.open || e.target.matches?.('input,textarea,select')) return;
+    if((homeSession && !homeSession.editing) || document.querySelector('dialog[open]') || e.target.matches?.('input,textarea,select')) return;
     if((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z'){
       if(document.activeElement && document.activeElement.isContentEditable) return;
       e.preventDefault(); undo();

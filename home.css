@@ -1,7 +1,7 @@
 body:not(.home-editing)>:is(header,.canvas-wrap,.zoom-controls,.minimap),
 .home-editing :is(#deviceSyncBtn,#syncProjectBtn,#driveSync,#installApp,#importBtn,#projectPanel),
 .home-editing .details-section:has(#importAllBtn,#shareLinkBtn),
-.home-reading #notebook :is(nav,.tools,.flow-key,.mini-tools,.flow-port,.flow-empty,.relation-port,.relation-info,.axis button:not(:first-child)),
+.home-reading #notebook :is(#menuSettings,nav,.tools,.flow-key,.mini-tools,.flow-port,.flow-empty,.relation-port,.relation-info,.axis button:not(:first-child)),
 .home-bar [hidden],.home-library[hidden]{display:none!important}
 .home-reading #notebook[open]{grid-template:60px minmax(0,1fr)/minmax(0,1fr)}
 .home-reading #notebook .flow-grid *,.home-reading #notebook .relation-board *{pointer-events:none!important;touch-action:auto!important}
