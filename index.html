@@ -1133,6 +1133,19 @@
   }
   .lane-dialog[open]{display:flex;flex-direction:column;gap:12px;}
   .lane-dialog::backdrop{background:#030916c9;}
+  .timeline-transfer .row{justify-content:space-between;}
+  .timeline-transfer .transfer-body{overflow:auto;min-height:0;line-height:1.65;}
+  .timeline-transfer h4{margin:0 0 6px;color:var(--star);}
+  .timeline-transfer h4:not(:first-child){border-top:1px solid var(--line);padding-top:16px;margin-top:18px;}
+  .timeline-transfer p{color:var(--ink-dim);font-size:14px;margin:8px 0 12px;}
+  .timeline-transfer summary{cursor:pointer;color:var(--star);margin-top:12px;}
+  .timeline-transfer :is(select,textarea){background:var(--void);color:var(--ink);font:inherit;font-size:16px;
+    width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;}
+  .timeline-transfer textarea{height:125px;resize:vertical;margin:8px 0;}
+  .timeline-transfer label{justify-content:space-between;margin:5px 0;}
+  .timeline-transfer label select{width:55%;flex:none;}
+  .timeline-transfer [role=alert]{color:#ffb2a7;overflow-wrap:anywhere;}
+  .timeline-transfer [role=alert]:empty{display:none;}
   .lane-dialog h3{font-size:18px;margin:0;}
   .lane-dialog small{color:var(--ink-dim);font-size:13px;}
   .lane-dialog .selection{color:#9cead8;overflow:auto;max-height:50px;min-height:20px;overflow-wrap:anywhere;}
@@ -6223,6 +6236,265 @@
     return filtered?lanes:people;
   }
 
+  // Timeline files carry references to people by ID and name, never profiles or prose.
+  const timelineFormat='hoshizu-timeline-v1';
+  function timelineData(){
+    const actions=rows('行動');
+    const cast=new Set(actions.flatMap(r=>[...participants(r),r.外見上の人物]).filter(Boolean));
+    const people=rows('人物').filter(p=>cast.has(p.id)).map(({id,名前})=>({type:'人物',id,名前}));
+    const ports=new Set(actions.flatMap(actionViews).map(v=>v.id));
+    const lines=list=>(list||[]).filter(l=>ports.has(l.from)&&ports.has(l.to));
+    return readTimeline({format:timelineFormat,records:[...people,...rows('時点'),...actions],
+      timelineLinks:lines(state.timelineLinks),hiddenTimelineLinks:lines(state.hiddenTimelineLinks)});
+  }
+
+  // Check and whitelist input first. No project mutations until the preview is accepted.
+  function readTimeline(data){
+    function check(ok,msg){if(!ok)throw Error(msg);}
+    check(data?.format===timelineFormat&&Array.isArray(data.records),'星図のタイムライン専用JSONを選んでください。');
+    const ids=new Set(),names=new Set(),dates=new Set(),ports=new Map();
+    const people=new Set(),times=new Set();
+    const list=data.records.map(raw=>{
+      const {id,type}=raw||{};
+      check(typeof id==='string'&&/^[a-zA-Z0-9_-]+$/.test(id)&&!ids.has(id),'IDの重複や形式を確認してください。');
+      ids.add(id);
+      check(['人物','時点','行動'].includes(type),'人物・時点・行動以外の記録は読み込めません。');
+      const r={id,type};
+      for(const field of Object.keys(fields[type])){
+        if(!Object.hasOwn(raw,field))continue;
+        check(typeof raw[field]==='string',id+' の「'+field+'」は文字列で指定してください。');
+        r[field]=raw[field];
+      }
+      if(type!=='行動'){
+        const key=type==='人物'?'名前':'日時';
+        const seen=type==='人物'?names:dates;
+        r[key]=r[key]?.trim();
+        check(r[key]&&!seen.has(r[key]),key+'が空欄または重複しています。');
+        seen.add(r[key]);
+        (type==='人物'?people:times).add(id);
+        if(type==='人物')return r;
+      }
+      if(raw.確定度!==undefined){
+        check(flowCertainty.includes(raw.確定度),id+' の確定度を確認してください。');
+        r.確定度=raw.確定度;
+      }
+      if(raw.extraFields!==undefined){
+        check(Array.isArray(raw.extraFields)&&extraFields(raw).length===raw.extraFields.length,id+' のカスタム項目を確認してください。');
+        r.extraFields=raw.extraFields.map(({label,value,focus})=>({label,value,focus:focus===true}));
+      }
+      if(Array.isArray(raw.inputKeys))r.inputKeys=raw.inputKeys.filter(k=>typeof k==='string');
+      if(type==='行動'){
+        if(raw.同行者!==undefined){
+          check(Array.isArray(raw.同行者)&&raw.同行者.every(x=>typeof x==='string'&&x)
+            &&participants(raw).length===raw.同行者.length+1,id+' の同行者が不正です。');
+          r.同行者=raw.同行者;
+        }
+        for(const view of actionViews(r)){
+          ports.set(view.id,r);
+          const offset=view.id===id?raw.diagramOffset:raw.memberOffsets?.[view.id];
+          if(offset===undefined)continue;
+          check(Number.isFinite(offset?.x)&&Number.isFinite(offset.y),id+' の配置を確認してください。');
+          setOffset(view,{x:offset.x,y:offset.y});
+        }
+      }
+      return r;
+    });
+    check(times.size,'時点がありません。');
+    for(const r of list.filter(r=>r.type==='行動')){
+      check(times.has(r.時点),r.id+' の時点が見つかりません。');
+      check(people.has(r.人物)&&participants(r).every(p=>people.has(p))&&
+        (!r.外見上の人物||people.has(r.外見上の人物)),r.id+' の人物が見つかりません。没案の人物も確認してください。');
+    }
+    const pairs=new Set();
+    function lines(key){
+      const links=data[key]===undefined?[]:data[key];
+      check(Array.isArray(links),'接続線の形式を確認してください。');
+      return links.map(link=>{
+        const {from,to,label='',directed=false}=link||{};
+        const a=ports.get(from),b=ports.get(to);
+        check(a&&b&&from!==to,'接続先の行動が見つかりません。');
+        const pair=crossKey(from,to);
+        check(!pairs.has(pair),'同じ接続線が重複しています。');
+        pairs.add(pair);
+        if(key==='hiddenTimelineLinks')return {from,to};
+        check(a!==b&&a.時点===b.時点&&typeof label==='string'&&typeof directed==='boolean','手動の線は同じ時点の別の行動を指定してください。');
+        return {from,to,label,directed};
+      });
+    }
+    return {format:timelineFormat,records:list,timelineLinks:lines('timelineLinks'),hiddenTimelineLinks:lines('hiddenTimelineLinks')};
+  }
+
+  function planTimelineImport(data,choices,replace){
+    const used=new Set(records().map(r=>r.id));
+    const fresh=()=>{let id;do{id=uid();}while(used.has(id));used.add(id);return id;};
+    const person=new Map(),time=new Map(),ports=new Map();
+    const added=[],incoming=[],actions=[];
+    const dates=new Map(rows('時点').map(r=>[r.日時,r]));
+    const oldActions=new Map(rows('行動').map(r=>[r.id,r]));
+    const events=new Set(rows('事件').map(r=>r.id)),scenes=new Set(state.nodes.map(n=>n.id));
+    const existing=new Set(rows('人物').map(p=>p.id));
+    for(const r of data.records){
+      if(r.type==='人物'){
+        const target=choices.get(r.id);
+        if(target&&!existing.has(target))throw Error('人物の紐付けを確認してください。');
+        const id=target||fresh();
+        if(!target)added.push({...r,id,profile:[],確定度:'検討中'});
+        person.set(r.id,id);
+      }else if(r.type==='時点'){
+        const match=dates.get(r.日時);
+        const id=match?.id||fresh();
+        time.set(r.id,id);
+        if(replace||!match)incoming.push({...r,id});
+      }
+    }
+    if(new Set(person.values()).size!==person.size)throw Error('複数の人物に同じ紐付け先を選んでいます。');
+    let detached=0;
+    for(const src of data.records.filter(r=>r.type==='行動')){
+      const old=replace&&oldActions.get(src.id);
+      const r={...src,id:old?old.id:fresh(),人物:person.get(src.人物),時点:time.get(src.時点)};
+      if(src.同行者)r.同行者=src.同行者.map(id=>person.get(id));
+      if(src.外見上の人物)r.外見上の人物=person.get(src.外見上の人物);
+      // Never bind an imported action to an unrelated project's scene or incident.
+      for(const [key,valid] of [['シーン',scenes],['事件',events]]){
+        if(r[key]&&(!valid.has(r[key])||old?.[key]!==r[key])){delete r[key];detached++;}
+      }
+      delete r.memberOffsets;
+      const before=actionViews(src);
+      actionViews(r).forEach((view,i)=>{
+        ports.set(before[i].id,view.id);
+        if(before[i].diagramOffset)setOffset(view,before[i].diagramOffset);
+      });
+      actions.push(r);
+    }
+    // Preserve dates used by incidents, knowledge, questions and archived actions.
+    const keep=records().filter(r=>!replace||archived(r)||!['時点','行動'].includes(r.type));
+    const referenced=new Set(keep.flatMap(r=>[r.発生,r.時点]).filter(Boolean));
+    const incomingIds=new Set(time.values());
+    const retained=replace?rows('時点').filter(t=>!incomingIds.has(t.id)&&referenced.has(t.id)):[];
+    const lines=key=>[...(replace?[]:state[key]||[]),...data[key].map(l=>({...l,from:ports.get(l.from),to:ports.get(l.to)}))];
+    const patch={records:[...keep,...added,...incoming,...retained,...actions],
+      timelineLinks:lines('timelineLinks'),hiddenTimelineLinks:lines('hiddenTimelineLinks')};
+    return {patch,added:added.length,retained:retained.length,detached};
+  }
+
+  function timelineTransfer(){
+    const dialog=el('dialog',document.body,null,'lane-dialog timeline-transfer');
+    dialog.setAttribute('aria-label','タイムラインJSON');
+    dialog.onclose=()=>dialog.remove();
+    const header=el('div',dialog,null,'row');
+    el('h3',header,'タイムラインJSON');
+    action(header,'閉じる',()=>dialog.close());
+    const body=el('div',dialog,null,'transfer-body');
+    const error=el('small',dialog);
+    error.setAttribute('role','alert');
+    const showError=e=>{error.textContent=e instanceof SyntaxError?'JSONの書き方を確認してください。':e.message;};
+    const count=list=>['時点','行動','人物'].map(type=>type+' '+list.filter(r=>r.type===type).length).join('　');
+    function preview(data){
+      if(!dialog.open)return;
+      body.replaceChildren();
+      error.textContent='';
+      el('h4',body,'読み込む内容');
+      el('p',body,count(data.records)+'　手動の線 '+data.timelineLinks.length,'selection');
+      const mode=el('select',body);
+      mode.setAttribute('aria-label','読み込み方法');
+      mode.add(new Option('追加する','add'));
+      mode.add(new Option('置き換える','replace'));
+      const hint=el('p',body);
+      const people=rows('人物');
+      const choices=new Map();
+      if(data.records.some(r=>r.type==='人物'))el('h4',body,'人物の紐付け');
+      for(const r of data.records.filter(r=>r.type==='人物')){
+        const label=el('label',body,r.名前);
+        const select=el('select',label);
+        const same=people.find(p=>p.名前===r.名前);
+        if(!same)select.add(new Option('新規作成',''));
+        for(const p of people)select.add(new Option(p.名前,p.id));
+        select.value=same?.id||'';
+        choices.set(r.id,select.value);
+        select.onchange=()=>{choices.set(r.id,select.value);update();};
+      }
+      const info=el('p',body);
+      const footer=el('footer',body);
+      action(footer,'戻る',start);
+      const apply=action(footer,'',()=>{
+        try{
+          const replace=mode.value==='replace';
+          const {patch}=planTimelineImport(data,choices,replace);
+          if(homeSession&&!homeSession.editing)throw Error('この端末で編集できません。');
+          if(homeSession&&new Blob([JSON.stringify({...state,...patch})]).size>16*1024*1024-4096)throw Error('読み込み後の作品が同期できるサイズを超えます。');
+          if(replace&&!confirm('現在のタイムラインを置き換えますか？\n既存の行動と接続線が入れ替わります。'))return;
+          dialog.close();
+          commit(()=>Object.assign(state,patch));
+          render();
+        }catch(e){showError(e);}
+      },'primary');
+      function update(){
+        error.textContent='';
+        const replace=mode.value==='replace';
+        hint.textContent=replace?'現在の行動 '+rows('行動').length+' 件と線を入れ替え、時点をファイル順に並べます。ほかの資料が参照中の時点は残ります。':
+          '同じ日時はまとめ、行動をすべて追加します。同じファイルを再度追加すると行動が重複します。';
+        apply.textContent=replace?'置き換える':'追加する';
+        apply.disabled=true;
+        info.textContent='';
+        try{
+          const plan=planTimelineImport(data,choices,replace);
+          info.textContent='新しい人物 '+plan.added+' 人。既存のプロフィールと本文はそのままです。'+
+            (plan.retained?'参照中の時点 '+plan.retained+' 件を末尾に残します。':'')+
+            (plan.detached?'引き継げない事件・シーンへのリンク '+plan.detached+' 件は外れます。':'');
+          apply.disabled=false;
+        }catch(e){showError(e);}
+      }
+      mode.onchange=update;
+      update();
+      body.scrollTop=0;
+    }
+    function start(){
+      body.replaceChildren();
+      error.textContent='';
+      el('h4',body,'書き出し');
+      el('p',body,'絞り込みに関係なく、全時点と行動、参加者名、ノードの配置と線を保存します。本文・人物プロフィール・没案は含みません。');
+      const download=action(body,'JSONを書き出す',()=>{
+        try{downloadJson('星図_タイムライン_'+safeFileName(currentProject()?.name)+'.json',timelineData());}
+        catch(e){showError(e);}
+      });
+      download.disabled=!rows('時点').length;
+      if(download.disabled)el('p',body,'時点を追加すると書き出せます。');
+      el('h4',body,'読み込み');
+      const file=el('input',body);
+      file.type='file';file.accept='.json,application/json';file.hidden=true;
+      action(body,'JSONファイルを選ぶ',()=>file.click(),'primary');
+      file.onchange=async()=>{
+        const f=file.files[0];if(!f)return;
+        file.value='';
+        try{
+          if(f.size>32*1024*1024)throw Error('32 MiB 以下のファイルを選んでください。');
+          const raw=await f.text();
+          if(file.isConnected)preview(readTimeline(JSON.parse(raw)));
+        }catch(e){showError(e);}
+      };
+      const paste=el('details',body);
+      el('summary',paste,'JSONを貼り付ける');
+      const input=el('textarea',paste);
+      input.placeholder='{"format":"hoshizu-timeline-v1","records":[…]}';
+      input.setAttribute('aria-label','タイムラインJSONを貼り付ける');
+      action(paste,'記入例',()=>{
+        if(input.value.trim()&&!confirm('貼り付け欄の内容を記入例に置き換えますか？'))return;
+        input.value=JSON.stringify({format:timelineFormat,records:[
+          {type:'人物',id:'p1',名前:'船長'},{type:'人物',id:'p2',名前:'航海士'},
+          {type:'時点',id:'t1',日時:'初日 夜'},
+          {type:'行動',id:'a1',時点:'t1',人物:'p1',同行者:['p2'],行動:'灯台を訪ねる',確定度:'仮決定'}
+        ]},null,2);
+        input.focus();
+        input.select();
+      });
+      action(paste,'内容を確認',()=>{
+        try{preview(readTimeline(JSON.parse(input.value)));}catch(e){showError(e);}
+      });
+    }
+    dialog.showModal();
+    start();
+  }
+
   function timelineSwitch(tools){
     const group=el('div',tools,null,'timeline-switch');
     for(const [mode,label] of [[true,'ノード図'],[false,'表']]){
@@ -7912,6 +8184,7 @@
         if(people.length<2||!times.length) return alert('先に人物を2人以上と、時点を1つ以上登録してください。');
         edit('行動',null,{時点:when,人物:lead,joint:true});
       },'joint-add');
+      if(!homeSession||homeSession.editing)action(tools,'読み込み・書き出し',timelineTransfer);
       const sceneIds=new Set(state.nodes.map(n=>n.id));
       const cells=new Map();
       for(const r of actions.flatMap(actionViews)){

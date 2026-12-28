@@ -380,7 +380,7 @@ function finish(url){
 }
 function noteHandoff(pending){
   const composing=['ideaTitleInput','ideaTextInput'].some(key=>document.getElementById(key).value.trim());
-  const form=document.querySelector('#projectSettings[open],#recordEditor[open],#plot[open],.modal-overlay')||
+  const form=document.querySelector('.timeline-transfer[open],#projectSettings[open],#recordEditor[open],#plot[open],.modal-overlay')||
     (composing&&document.getElementById('notesPage').offsetHeight?document.getElementById('notesPage'):null);
   const blocked=form||composing;
   const note=document.getElementById('home-handoff');

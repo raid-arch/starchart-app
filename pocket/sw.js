@@ -1,7 +1,7 @@
 // A local HTTP server cannot install a service worker on another device.
 // Assemble a separate, offline-only editor shell here, with no remote scripts.
 // Cache only static files. Project contents live in IndexedDB, never in URLs.
-const version='hoshizu-pocket-2001';
+const version='hoshizu-pocket-2100';
 const base=self.registration.scope;
 const at=path=>new URL(path,base).href;
 const icons=['icon-180.png','icon-192.png','icon-512.png'].map(name=>at('../'+name));

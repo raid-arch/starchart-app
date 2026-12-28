@@ -18,8 +18,9 @@ import (
 	"time"
 )
 
+// Keep the last signed update baseline for the manual 1.11.0 package.
 const desktopBuild = 2000
-const appVersion = "1.10.0"
+const appVersion = "1.11.0"
 const releaseKey = "0Zqyg5rnmr9lfKlOYU6OoRBtffnenTqGmzaQ3no9BMU="
 const downloads = "https://raw.githubusercontent.com/raid-arch/starchart-app/main/downloads/"
 const executableLimit = 32 << 20
