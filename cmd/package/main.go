@@ -3,6 +3,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -10,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -24,13 +26,14 @@ func check(err error) {
 func read(p string) []byte { data, e := os.ReadFile(p); check(e); return data }
 func main() {
 	if len(os.Args) < 3 {
-		panic("usage: package init KEY | package sign KEY BUILD DIST_DIRECTORY")
+		panic("usage: package init KEY | package sign KEY_OR_DASH BUILD DIST_DIRECTORY")
 	}
 	keyPath, err := filepath.Abs(os.Args[2])
 	check(err)
 	root, err := os.Getwd()
 	check(err)
-	if strings.HasPrefix(keyPath, root+string(os.PathSeparator)) {
+	fromPipe := os.Args[1] == "sign" && os.Args[2] == "-"
+	if !fromPipe && strings.HasPrefix(keyPath, root+string(os.PathSeparator)) {
 		panic("keep the release key outside the checkout")
 	}
 	if os.Args[1] == "init" {
@@ -49,15 +52,30 @@ func main() {
 	}
 	build, e := strconv.Atoi(os.Args[3])
 	check(e)
-	key := ed25519.PrivateKey(read(keyPath))
-	if !strings.Contains(string(read("update.go")), fmt.Sprintf("const desktopBuild = %d\n", build)) {
+	// An encrypted backup can be decrypted straight into this process.
+	var key ed25519.PrivateKey
+	if fromPipe {
+		key, err = io.ReadAll(io.LimitReader(os.Stdin, ed25519.PrivateKeySize+1))
+		check(err)
+	} else {
+		key = read(keyPath)
+	}
+	if len(key) != ed25519.PrivateKeySize || !key.Equal(ed25519.NewKeyFromSeed(key.Seed())) {
+		panic("invalid release key")
+	}
+	source := string(read("update.go"))
+	if !strings.Contains(source, fmt.Sprintf("const desktopBuild = %d\n", build)) {
 		panic("incorrect build number")
 	}
-	if !strings.Contains(string(read("update.go")), base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey))) {
+	public := base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
+	if !strings.Contains(source, fmt.Sprintf("const releaseKey = %q\n", public)) {
 		panic("wrong release key")
 	}
 	folder := os.Args[4]
 	exe := read(filepath.Join(folder, "Hoshizu.exe"))
+	if !bytes.Contains(exe, []byte(public)) {
+		panic("executable does not contain the expected update key")
+	}
 	digest := sha256.Sum256(exe)
 	hash := hex.EncodeToString(digest[:])
 	sig := ed25519.Sign(key, []byte(fmt.Sprintf("hoshizu-windows-x64/%d/%s", build, hash)))

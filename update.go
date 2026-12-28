@@ -18,10 +18,9 @@ import (
 	"time"
 )
 
-// Keep the last signed update baseline for the manual 1.11.0 package.
-const desktopBuild = 2000
-const appVersion = "1.11.0"
-const releaseKey = "0Zqyg5rnmr9lfKlOYU6OoRBtffnenTqGmzaQ3no9BMU="
+const desktopBuild = 2101
+const appVersion = "1.11.1"
+const releaseKey = "1UHchhsPVQOTweWpozf35omAHK+aPe8rre0/w7FnQeE="
 const downloads = "https://raw.githubusercontent.com/raid-arch/starchart-app/main/downloads/"
 const executableLimit = 32 << 20
 
@@ -47,10 +46,10 @@ func (r release) matches(data []byte) bool {
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:]) == r.SHA
 }
-func cachedRelease(dir string) release {
+func cachedRelease(dir string, installed int) release {
 	var r release
 	manifest, err := os.ReadFile(filepath.Join(dir, "current.json"))
-	if err != nil || json.Unmarshal(manifest, &r) != nil || !r.trusted() || r.Build <= desktopBuild {
+	if err != nil || json.Unmarshal(manifest, &r) != nil || !r.trusted() || r.Build <= installed {
 		return release{}
 	}
 	// Recheck on every launch. A corrupt update must not break the bundled app.
@@ -134,9 +133,13 @@ func download(ctx context.Context, file string, limit int64) ([]byte, error) {
 // Downloads are staged separately from manuscripts. The original executable
 // is the launcher and fallback. Never restart an editor to install an update.
 func checkUpdate(dir string) (bool, error) {
+	return checkUpdateFor(dir, desktopBuild, download)
+}
+
+func checkUpdateFor(dir string, installed int, fetch func(context.Context, string, int64) ([]byte, error)) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	manifest, err := download(ctx, "windows.json", 4096)
+	manifest, err := fetch(ctx, "windows.json", 4096)
 	if err != nil {
 		return false, err
 	}
@@ -144,17 +147,17 @@ func checkUpdate(dir string) (bool, error) {
 	if json.Unmarshal(manifest, &r) != nil || !r.trusted() {
 		return false, errors.New("invalid release signature")
 	}
-	if r.Build <= desktopBuild {
+	if r.Build <= installed {
 		return false, nil
 	}
-	if cachedRelease(dir).Build >= r.Build {
+	if cachedRelease(dir, installed).Build >= r.Build {
 		return true, nil
 	}
-	raw, err := download(ctx, "HoshizuServer-Windows-x64.zip", 16<<20)
+	raw, err := fetch(ctx, "HoshizuServer-Windows-x64.zip", 16<<20)
 	if err != nil {
 		return false, err
 	}
-	exe, err := unpack(r, raw, desktopBuild)
+	exe, err := unpack(r, raw, installed)
 	if err != nil {
 		return false, err
 	}

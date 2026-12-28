@@ -167,7 +167,7 @@ func desktop() error {
 	}
 	dir := filepath.Join(config, "HoshizuApp")
 	if len(os.Args) == 1 {
-		if r := cachedRelease(dir); r.Build > desktopBuild {
+		if r := cachedRelease(dir, desktopBuild); r.Build > desktopBuild {
 			cmd := exec.Command(r.path(dir), "--updated")
 			if cmd.Start() == nil {
 				return cmd.Process.Release()
