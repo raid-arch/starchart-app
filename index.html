@@ -1255,9 +1255,12 @@
   #notebook .flow-entry:focus:not(:focus-visible){outline:none;}
   .flow-entry span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
   .flow-entry small{display:block;margin-top:5px;color:var(--star);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
-  .flow-node .mini-tools{display:flex;justify-content:flex-end;align-items:center;border-top:1px solid var(--line);}
-  #notebook .mini-tools button{font-size:13px;color:var(--ink-dim);padding:6px 8px;}
-  #notebook .mini-tools .scene-jump{padding:4px;color:var(--star);}
+  .flow-node .mini-tools{border-top:1px solid var(--line);}
+  #notebook .mini-tools{display:flex;align-items:center;justify-content:space-between;}
+  #notebook .mini-tools button{flex:1;width:auto;margin:0;padding:7px 3px;font-size:13px;white-space:nowrap;
+    color:var(--ink-dim);background:transparent;border:0;}
+  #notebook .mini-tools .scene-jump{color:var(--star);}
+  #notebook .mini-tools button:hover{color:var(--brass);background:#ffffff0a;}
   .flow-window{overflow-anchor:none;}
   .flow-head{border-radius:11px 11px 0 0;}
   #notebook .flow-node .flow-port{
@@ -5908,13 +5911,13 @@
     }
     return {visible,read:extra.read};
   }
-  function edit(type,old,defaults={}){
+  function edit(type,old,defaults={},placement=null){
     const form=recordEditor.querySelector('form');
     form.dataset.type=type;
     form.replaceChildren();
     const values=old||defaults;
     const joint=type==='行動'&&(values.joint||participants(values).length>1);
-    el('h2',form,(joint?'連携ノード':type)+(old?'を編集':'を追加'));
+    const title=el('h2',form,(joint?'連携ノード':type)+(old?'を編集':'を追加'));
     const controls={};
     const header=el('div',form);
     const body=el('div',form,null,'record-body');
@@ -5933,6 +5936,15 @@
       input.name=key;
       controls[key]=input;
       if(type==='行動'&&key==='人物') readParticipants=participantEditor(body,input,values);
+    }
+    const sameCell=()=>placement&&controls.人物.value===defaults.人物&&controls.時点.value===defaults.時点;
+    if(placement){
+      const updateTitle=()=>{
+        title.textContent=sameCell()?(placement.after?'この行動の後に追加':'この行動の前に追加'):'行動を追加';
+      };
+      controls.人物.addEventListener('change',updateTitle);
+      controls.時点.addEventListener('change',updateTitle);
+      updateTitle();
     }
     if(type==='分岐'){
       copyButton=action(body,'選択シーンの本文を複製',()=>{
@@ -6010,6 +6022,10 @@
           if(type==='人物') for(const key of profilePresets) delete old[key];
           detach.apply();
           Object.assign(old,r);
+        }else if(sameCell()){
+          // All views of a joint action share one record, including its order.
+          const index=state.records.indexOf(placement.anchor);
+          state.records.splice(index<0?state.records.length:index+(placement.after?1:0),0,r);
         }else state.records.push(r);
         if(tab==='タイムライン'&&!archived(r)){
           if(type==='人物'&&!old) revealLane([r.id]);
@@ -6019,6 +6035,7 @@
         if(type==='時点') when=r.id;
         if(type==='事件') incident=r.id;
       });
+      if(placement)desk.querySelector('[data-action-id="'+r.id+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
     };
     recordEditor.showModal();
     recordEditor.scrollTop=0;
@@ -7179,6 +7196,19 @@
   function jointLabel(view){
     return '連携 · '+participants(view.record).filter(id=>id!==view.人物).map(id=>name('人物',id)).join('・');
   }
+  function timelineActionTools(parent,view,sceneIds){
+    if(homeSession&&!homeSession.editing)return;
+    const bar=el('div',parent,null,'mini-tools');
+    const insert=after=>{
+      const button=action(bar,after?'＋後に':'＋前に',()=>edit('行動',null,
+        {人物:view.人物,時点:view.時点},{anchor:view.record,after}));
+      button.title=after?'この行動の直後に追加':'この行動の直前に追加';
+    };
+    insert(false);
+    if(sceneIds.has(view.シーン))action(bar,'マップへ ↗',()=>showScene(view.シーン),'scene-jump');
+    insert(true);
+  }
+
   function timelineDiagram(lanes,times,cells,sceneIds,scroll){
     const guide=el('div',desk,null,'flow-key');
     el('span',guide,'↕ 同じ人物','vertical');
@@ -7257,7 +7287,7 @@
           const alias=r.偽名||names.get(r.外見上の人物);
           if(alias) el('small',body,'外見・偽名　'+alias);
           if(conflict) el('small',body,'⚠ 場所が重複','alert');
-          const bar=el('div',card,null,'mini-tools');
+          timelineActionTools(card,r,sceneIds);
           const caption=p.名前+' ／ '+t.日時+' ／ '+(r.行動||'行動未記入');
           for(const [side,cls,label] of [
             ['up','flow-in','上の行動'],['down','flow-out','下の行動'],
@@ -7269,8 +7299,6 @@
             port.title=caption+' から同じ時点の'+label+'へドラッグして接続';
             port.setAttribute('aria-label',port.title);
           }
-          if(sceneIds.has(r.シーン)) action(bar,'マップへ ↗',()=>showScene(r.シーン),'scene-jump');
-          action(bar,'＋',insert).title='この時点に行動を追加';
         }
         previous.set(p.id,items.at(-1).id);
         column++;
@@ -8214,9 +8242,9 @@
             entry.append([r.行動,r.場所,r.偽名|| (r.外見上の人物&&name('人物',r.外見上の人物))].filter(Boolean).join(' ／ ')||'編集');
             entry.dataset.actionId=r.id;
             entry.dataset.recordId=r.record.id;
-            if(sceneIds.has(r.シーン)) action(cell,'マップへ ↗',()=>showScene(r.シーン),'scene-jump');
+            timelineActionTools(cell,r,sceneIds);
           }
-          add(cell,'行動',{人物:p.id,時点:t.id},'＋');
+          if(!items.length)add(cell,'行動',{人物:p.id,時点:t.id},'＋');
         }
       }
       disposeDiagram=timelineZoom(pane,table,scroll);

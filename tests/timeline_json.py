@@ -157,11 +157,49 @@ def test(browser):
     phone.close()
 
 
+def test_insertion(browser):
+    graph=json.loads(json.dumps(SOURCE))
+    del graph['records'][6]['シーン']  # Include this action in automatic scene generation.
+    page=setup(browser,graph,1250)
+    editor=page.locator('#recordEditor')
+
+    def insert(anchor,side,text,person):
+        entry=page.locator(f"[data-action-id='{anchor}']")
+        button(entry.locator('xpath=following-sibling::div[@class="mini-tools"][1]'),'＋'+side+'に').click()
+        expect(editor.locator('[name=人物]')).to_have_value(person)
+        expect(editor.locator('[name=時点]')).to_have_value('t')
+        editor.locator('[name=行動]').fill(text)
+        button(editor,'保存').click()
+
+    insert(PAIR,'前','下見','q')
+    insert('a','後','通報','p')
+    button(page,'表').click()
+    insert('a','前','準備','p')
+    result=stored(page)
+    actions=[r for r in result['records'] if r['type']=='行動' and r['時点']=='t']
+    assert [r['行動'] for r in actions]==['下見','準備','入港','通報','目撃']
+    assert actions[2]==graph['records'][6]
+    for key in ('timelineLinks','hiddenTimelineLinks'):
+        assert result[key]==graph[key]
+    page.reload()
+    timeline(page)
+    button(page,'ノード図').click()
+    order=page.locator('.flow-entry').evaluate_all('items=>items.map(item=>item.dataset.actionId)')
+    first,second,_,fourth,_=[r['id'] for r in actions]
+    assert order==[second,'a',fourth,'b',first,PAIR,'c']
+    button(page,'ノード自動生成').click()
+    def x(key):
+        return page.locator(f'.scene[data-action-id="{key}"]').evaluate('el=>el.offsetLeft')
+    assert x(second)<x('a')<x(fourth)<x('b') and x(first)<x('a')
+    page.close()
+
+
 if __name__=='__main__':
     errors=[]
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
         test(browser)
+        test_insertion(browser)
         assert not errors,errors
         browser.close()
     print('Timeline JSON checks passed')
