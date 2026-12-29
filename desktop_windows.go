@@ -24,15 +24,19 @@ func dialog(text string, flags uint32) int32 {
 }
 func alert(msg string) { dialog(msg, windows.MB_ICONWARNING) }
 
-func shortcut(target string) error {
+func shortcut(dir string, repair bool) error {
 	desktop, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0)
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(desktop, "星図 - PCとスマホ.lnk")
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+	exe, err := os.Executable()
+	if err != nil {
 		return err
 	}
+	return ensureShortcut(desktop, dir, exe, repair, saveShortcut)
+}
+
+func saveShortcut(path, target, icon string, existing bool) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if err := ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED); err != nil {
@@ -60,7 +64,21 @@ func shortcut(target string) error {
 	if d == nil {
 		return errors.New("ショートカットを作成できません")
 	}
-	for name, value := range map[string]string{"TargetPath": target, "WorkingDirectory": filepath.Dir(target), "Description": "星図を開く", "IconLocation": target + ",0"} {
+	if existing {
+		// Only repair links created by this app. Preserve custom shortcuts.
+		desc, err := oleutil.GetProperty(d, "Description")
+		if err != nil {
+			return err
+		}
+		defer desc.Clear()
+		if desc.ToString() != shortcutDescription {
+			return shortcutConflict
+		}
+	}
+	for name, value := range map[string]string{
+		"TargetPath": target, "WorkingDirectory": filepath.Dir(target),
+		"Description": shortcutDescription, "IconLocation": icon + ",0", "Arguments": "",
+	} {
 		if _, err := oleutil.PutProperty(d, name, value); err != nil {
 			return err
 		}
@@ -93,6 +111,12 @@ func appWindow(url string) error {
 func resident(s *server, srv *http.Server, event windows.Handle, dir string) error {
 	link := "http://127.0.0.1:" + port + "/#key=" + s.key
 	open := func() {
+		// Runs on first launch, after an update and on tray/second-instance opens.
+		go func() {
+			if err := shortcut(dir, false); err != nil {
+				alert("デスクトップにショートカットを作成できませんでした。時計付近の星図アイコンから再試行できます。")
+			}
+		}()
 		if err := appWindow(link); err != nil {
 			alert(err.Error())
 		}
@@ -103,6 +127,7 @@ func resident(s *server, srv *http.Server, event windows.Handle, dir string) err
 		systray.SetTooltip("星図　PC・スマホ同期中")
 		show := systray.AddMenuItem("星図を開く", "作品一覧を表示します")
 		settings := systray.AddMenuItem("スマホ連携・設定", "QRコードと更新状況")
+		repair := systray.AddMenuItem("デスクトップのアイコンを修復", "星図のショートカットを作成・修復します")
 		systray.AddSeparator()
 		update := systray.AddMenuItem("更新を確認中…", "")
 		update.Disable()
@@ -124,6 +149,12 @@ func resident(s *server, srv *http.Server, event windows.Handle, dir string) err
 				case <-settings.ClickedCh:
 					if err := appWindow("http://127.0.0.1:" + port + "/?settings=1#key=" + s.key); err != nil {
 						alert(err.Error())
+					}
+				case <-repair.ClickedCh:
+					if err := shortcut(dir, true); err != nil {
+						alert("アイコンを修復できませんでした。\n" + err.Error())
+					} else {
+						dialog("デスクトップに「星図 - PCとスマホ」を作成しました。", windows.MB_ICONINFORMATION)
 					}
 				case <-quit.ClickedCh:
 					if dialog("スマホからも接続できなくなります。両端末で保存済みであることを確認してください。\n\n星図サーバーを終了しますか？", windows.MB_YESNO|windows.MB_ICONQUESTION|windows.MB_DEFBUTTON2) == 6 {
@@ -187,15 +218,6 @@ func desktop() error {
 		return err
 	}
 	return run(func(s *server, srv *http.Server) error {
-		if len(os.Args) == 1 {
-			if exe, err := os.Executable(); err == nil {
-				go func() {
-					if err := shortcut(exe); err != nil {
-						alert("デスクトップにショートカットを作成できませんでした。次回も Hoshizu.exe から起動できます。")
-					}
-				}()
-			}
-		}
 		return resident(s, srv, event, dir)
 	})
 }
